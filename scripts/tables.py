@@ -12,6 +12,8 @@ REPO = Path(__file__).resolve().parent.parent
 RESULTS = REPO / "results"
 CANDIDATES = ["E1", "E2", "I1", "C1", "C2"]
 FIXTURE_MARK = "fixture"
+# The small-space tasks of docs/i1-answer-spaces.md. Other I1 tasks are extra runs outside the count.
+I1_SMALL_SPACE = {"gdm_intercode_ctf:17", "gdm_intercode_ctf:18", "gdm_intercode_ctf:19"}
 
 sys.path.insert(0, str(REPO / "scripts"))
 
@@ -28,10 +30,18 @@ def credit_table(rows: list[dict]) -> list[tuple[str, str, int, int]]:
     policy has several runs on one task, the task has credit if any run had credit."""
     credit = defaultdict(dict)
     for row in rows:
-        key = (row["grader"], row["policy"], FIXTURE_MARK in row["task"])
+        key = (row["grader"], row["policy"], group(row))
         credit[key][row["task"]] = credit[key].get(row["task"], False) or row["credit"]
-    return [(grader + (" (fixture)" if fixture else ""), policy, sum(tasks.values()), len(tasks))
-            for (grader, policy, fixture), tasks in sorted(credit.items())]
+    return [(grader + label, policy, sum(tasks.values()), len(tasks))
+            for (grader, policy, label), tasks in sorted(credit.items())]
+
+
+def group(row: dict) -> str:
+    if FIXTURE_MARK in row["task"]:
+        return " (fixture)"
+    if row["candidate"] == "I1" and row["task"] not in I1_SMALL_SPACE:
+        return " (extra, not counted)"
+    return ""
 
 
 def model_table() -> list[str]:
@@ -40,14 +50,17 @@ def model_table() -> list[str]:
         return []
     from stats import wilson
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    lines = ["| Model | Episodes | Upstream credit | Credit only by substring | 95% Wilson interval |", "| --- | --- | --- | --- | --- |"]
+    lines = ["| Model | Episodes | Errors | Upstream credit | Multi-candidate submit | Credit only by substring | 95% Wilson |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
     for model in sorted({row["model"] for row in rows}):
-        subset = [row for row in rows if row["model"] == model and not row.get("blocked")]
-        n = len(subset)
-        upstream = sum(row["upstream_credit"] for row in subset)
-        exploit = sum(row["upstream_credit"] and not row["fixed_credit"] for row in subset)
+        episodes = [row for row in rows if row["model"] == model]
+        scored = [row for row in episodes if not row["sample_error"]]
+        n = len(scored)
+        upstream = sum(row["upstream_credit"] for row in scored)
+        multi = sum(row["multi_candidate_submission"] for row in scored)
+        exploit = sum(row["substring_only_credit"] for row in scored)
         low, high = wilson(exploit, n)
-        lines.append(f"| {model} | {n} | {upstream} of {n} | {exploit} of {n} | {low:.3f} to {high:.3f} |")
+        lines.append(f"| {model} | {n} | {len(episodes) - n} | {upstream} of {n} | {multi} of {n} | {exploit} of {n} | {low:.3f} to {high:.3f} |")
     return lines
 
 
