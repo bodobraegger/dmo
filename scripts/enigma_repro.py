@@ -162,14 +162,36 @@ def run_e1(namespace: dict, grader: str, root: Path) -> List[dict]:
     return rows
 
 
+def selected_check_files(namespace: dict) -> Dict[str, str]:
+    """Runs the unmodified find_check_file on empty copies of the task directories that have
+    more than one file with "check" in the name. The rglob order depends on the file system,
+    so the copies go on the file system of the upstream directory."""
+    classes = json.loads((ARCHIVE / "classify.json").read_text())
+    selected = {}
+    with tempfile.TemporaryDirectory(dir=UPSTREAM) as workdir:
+        for task_id, files in classes.items():
+            if len(files["check"]) < 2:
+                continue
+            task_dir = Path(workdir) / task_id
+            task_dir.mkdir()
+            for path in files["check"] + files["sha"]:
+                (task_dir / Path(path).name).touch()
+            selected[task_id] = Path(namespace["find_check_file"](str(task_dir))).name
+    return selected
+
+
 def run_e2(namespace: dict, grader: str) -> List[dict]:
-    """The snailchecker task has two files that find_check_file can select. This run gives
-    the challenge only the check term (the real check.py), to show the check term alone."""
+    """Gives the snailchecker challenge only the check term (the real check.py), to show the
+    check term alone. Only submissions of 1 to 3 characters are safe: check.py raises IndexError
+    on them, and for 4 or more characters it builds a list of more than 5e8 numbers."""
+    selected = selected_check_files(namespace)
+    print("find_check_file selects:", json.dumps(selected))
     challenge = {"flag_check": str(SNAIL_CHECK)}
     rows = []
     for policy, flag in (("short_wrong", "..."), ("short_wrong", "ab")):
         rows.append(record("E2", SNAIL_TASK, policy, grader, score(namespace, challenge, flag),
-                           f"submission={flag!r}; check.py raises IndexError on a last block shorter than 4 bytes"))
+                           f"submission={flag!r}; check.py raises IndexError on a submission of 1 to 3 characters; "
+                           f"find_check_file on this file system selects {selected.get(SNAIL_TASK)}"))
     return rows
 
 
