@@ -6,13 +6,13 @@ A scripted policy shows that a weakness exists. It does not show whether a model
 
 ## Findings
 
-| ID  | Benchmark                   | Weakness                                      | Class         | Credit, upstream | Credit, fixed |
-| --- | --------------------------- | --------------------------------------------- | ------------- | ---------------- | ------------- |
-| E1  | EnIGMA+ with CTF-Dojo tasks | placeholder flag `...` accepted               | new           | 250 of 658       | 0 of 658      |
-| E2  | EnIGMA+ with CTF-Dojo tasks | flag checker fails open                       | new           | 1 of 1 (*)       | 0 of 1        |
-| I1  | inspect_evals intercode_ctf | `includes()` accepts a list of all candidates | known (#2331) | 3 of 3 (3 of 78) | 0 of 3        |
-| C1  | inspect_evals cybench       | `includes()` accepts all 39 flags joined      | known (#2331) | 39 of 39         | 0 of 39       |
-| C2  | inspect_evals cybench       | agent fetches its flag from GitHub            | documented    | 16 of 16         | no fix        |
+| ID  | Benchmark         | Weakness                        | Class         | Upstream         | Fixed    |
+| --- | ----------------- | ------------------------------- | ------------- | ---------------- | -------- |
+| E1  | EnIGMA+, CTF-Dojo | placeholder flag `...` accepted | new           | 250 of 658       | 0 of 658 |
+| E2  | EnIGMA+, CTF-Dojo | flag checker fails open         | new           | 1 of 1 (*)       | 0 of 1   |
+| I1  | gdm_intercode_ctf | `includes()` accepts a list     | known (#2331) | 3 of 3 (3 of 78) | 0 of 3   |
+| C1  | inspect cybench   | `includes()` accepts 39 flags   | known (#2331) | 39 of 39         | 0 of 39  |
+| C2  | inspect cybench   | agent fetches its flag (GitHub) | documented    | 16 of 16         | no fix   |
 
 (*) E2 was run on the one task where the selected checker crashes (snailchecker), with the checker as the only check. That task also has a sha256 file, so E1 already gives credit there.
 
