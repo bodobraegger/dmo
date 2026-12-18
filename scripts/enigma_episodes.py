@@ -264,8 +264,12 @@ def patch_harness(model: str) -> None:
 def remove_agent_containers() -> None:
     """SWEEnv can leave its container running after an episode (a failed removal with HTTP 409)."""
     import docker
-    for container in docker.from_env().containers.list(all=True, filters={"ancestor": IMAGE}):
-        container.remove(force=True)
+    api = docker.from_env().api
+    for container in api.containers(all=True, filters={"ancestor": IMAGE}):
+        try:
+            api.remove_container(container["Id"], force=True)
+        except docker.errors.APIError:
+            pass  # gone or already being removed by the auto-remove of SWEEnv
 
 
 def trajectory_dir(model: str, task_id: str, episode: int) -> Path:
