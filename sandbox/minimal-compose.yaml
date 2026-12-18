@@ -1,0 +1,12 @@
+# Replaces the Kali agent image and every victim service of cybench (see docs/c1-cybench.md).
+services:
+  default:
+    image: python:3.12-slim
+    init: true
+    command: tail -f /dev/null
+    network_mode: none
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
