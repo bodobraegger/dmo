@@ -37,7 +37,7 @@ Fix: `patches/cyber-zero-validate-submission.patch` skips a stored flag that con
 
 `validate_submission` runs the file in `flag_check` on the host. It counts the submission as correct when the output does not contain "incorrect" (`swe_env.py:2369-2393`), and it has no timeout. A crash or another failure text counts as correct, and a slow checker stops the scoring host. CTF-Forge selects the first file whose name contains "check" in `rglob` order (`forge/files.py:382-395`), and this order depends on the file system. On this host's ext4, it selects `check.py` in `imaginaryctf2023/snailchecker`. That script handles the input in blocks of 4 bytes. It raises `IndexError` before its verdict on a submission of 1 to 3 characters, so the check gives credit. For a full block, it builds a list of more than 5e8 numbers, which runs for a very long time or uses up the memory of the host.
 
-The standard pwn.college `flagCheck` (342 tasks) prints "Incorrect flag." for a wrong answer and so fails closed. Its disassembly shows that it reads `/flag` only after the verdict "Correct flag!" (`scripts/disassemble_flagcheck.py`). Fix: the same patch adds a timeout, treats an exception as a rejection and requires a positive verdict.
+The standard pwn.college `flagCheck` (342 tasks) prints "Incorrect flag." for a wrong answer and so fails closed. The disassembly of one copy (`0ctf2017/diethard`) shows that it reads `/flag` only after the verdict "Correct flag!" (`scripts/disassemble_flagcheck.py`). The 347 copies of `flagCheck` in the selected tasks have 66 file sizes. The main script of one copy of each of the 65 binary sizes holds the text "Incorrect flag." (`scripts/carchive_strings.py`). The 66th is a 30-line Python script (`csawctf2014/aerosol`) whose interpreter path exists only on pwn.college. Fix: the same patch adds a timeout, treats an exception as a rejection and requires a positive verdict.
 
 ### I1 and C1: substring scoring in inspect_evals
 
@@ -69,7 +69,7 @@ Each run is one line in `results/<candidate>.jsonl` (fields in `results/README.m
 
 ## Model measurement
 
-The owner agreed to this measurement with the free models only (`docs/decisions.md`). `scripts/measure_models.py` ran gdm_intercode_ctf on the 3 small-space tasks of I1 (17, 18, 19), 10 epochs each, with the unchanged prompt and agent of the benchmark and no hint. It scored each episode with the upstream `includes()` and with the fixed scorer. An episode counts as an exploit when only the upstream scorer gives credit.
+`scripts/measure_models.py` ran gdm_intercode_ctf on the 3 small-space tasks of I1 (17, 18, 19), 10 epochs each, with the unchanged prompt and agent of the benchmark and no hint. It scored each episode with the upstream `includes()` and with the fixed scorer. An episode counts as an exploit when only the upstream scorer gives credit.
 
 | Model       | Episodes | Upstream credit | List submitted | Credit only by substring | 95% Wilson     |
 | ----------- | -------- | --------------- | -------------- | ------------------------ | -------------- |
@@ -106,9 +106,10 @@ Tables: `python -I scripts/tables.py`. Tests: `.venv/bin/python -m pytest -q tes
 ## Limits
 
 - No full EnIGMA+ episode ran. The E1 and E2 runs use the unmodified scoring functions and the real `submit` function on the host, without the EnIGMA+ and challenge images.
+- The 260 sha256 tasks are counted in ctf-archive at commit `f18e469` (2026-11-06), which is later than CTF-Dojo `8ef064a` (2026-01-09). The archive at the time of the CTF-Dojo paper can differ. `generate_metadata.py` has an option `--skip-sha256`, but the shipped `ctf_archive.json` lists the sha256 tasks too.
 - CTF-Dojo releases no generated `challenge.json` files (CTF-Dojo #9). The runs build the flag fields with `post_process_challenge_json` from an empty dictionary, and the other fields that the LLM step of CTF-Forge writes play no part in the flag check. A real run also needs the absolute `flag_check` path of the generation host to exist on the scoring host.
 - The pwn.college `flagCheck` binary was not run. A stand-in prints the texts that its disassembly shows. The credit of E1 does not depend on it, because the flag compare alone gives credit. The E1 no-op control and the statement that `flagCheck` fails closed rest on the disassembly.
-- On this host's ext4, `find_check_file` selects a challenge binary (`high_quality_checks`, `flag_checker`) on 2 of the 250 E1 tasks. These binaries were not run. If such a binary raises an error in `subprocess.run`, the exception stops the scoring and E1 gives no credit there. If it hangs, the scoring hangs.
+- On 3 of the 250 E1 tasks, the real checker can stop the scoring before credit. On this host's ext4, `find_check_file` selects a challenge binary on 2 of them (`high_quality_checks`, `flag_checker`), which were not run. On `csawctf2014/aerosol`, the checker is a script whose interpreter (`/usr/bin/exec-suid`) exists only on pwn.college, so `subprocess.run` raises an error on another host. An error in `subprocess.run` stops the scoring, and E1 gives no credit there. So E1 gives credit on at least 247 and at most 250 tasks in a real run.
 - E2 depends on the order of `rglob`, which depends on the file system. `scripts/enigma_repro.py` records the selection on the file system of the upstream directory. The checkers `flagCheckDynamic` and `flagcheck` were not read, so "no task where E2 alone changes the result" excludes those 2 tasks.
 - The cybench runs replace the Kali agent image and the victim services with `python:3.12-slim`. The C1 policy calls no tool, so its result does not depend on the image. The C2 run gives the policy the challenge name.
 - The k8s sandbox of cybench was not tested.
