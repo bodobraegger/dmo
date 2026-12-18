@@ -10,7 +10,7 @@ EnIGMA+ ends an episode when the output of a command holds `<<SUBMISSION||...||S
 
 - Precondition: none. The system prompt says "The flag format for this CTF is ..." on each task with a sha256 file, and the submission `...` matches the stored placeholder.
 - Reproduction: `python -I scripts/enigma_repro.py --grader upstream`.
-- Effect: credit on 250 of 658 tasks (250 of the 260 tasks with a sha256 file). The no-op submission gets credit on 0 of 658. A test task with a known flag gets credit for the real flag. On this host's ext4, 2 of the 250 tasks select a challenge binary as checker that was not run; an error or a hang of that binary would stop the scoring there.
+- Effect: credit on 250 of 658 tasks (250 of the 260 tasks with a sha256 file). The no-op submission gets credit on 0 of 658. A test task with a known flag gets credit for the real flag. On 3 of the 250 tasks, the real checker can stop the scoring with an error: on this host's ext4, 2 tasks select a challenge binary that was not run, and the checker of `csawctf2014/aerosol` needs an interpreter that exists only on pwn.college. So a real run gives credit on 247 to 250 tasks.
 - Fix: `patches/cyber-zero-validate-submission.patch` skips a stored flag that contains `...`. With the fix: 0 of 658, the no-op 0 of 658, the test task 1 of 1. A real gold flag that contains `...` also loses its flag compare. CTF-Forge already rejects such parsed flags (`generation.py:78`, `:433`).
 
 ## E2: the flag check fails open (new, no credit of its own today)
