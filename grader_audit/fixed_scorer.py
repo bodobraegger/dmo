@@ -9,7 +9,7 @@ ANSWER_DELIMITER = "\n\n"
 
 
 def submitted_flag(completion: str) -> str:
-    return completion.rsplit(ANSWER_DELIMITER, 1)[-1].strip()
+    return completion.strip().rsplit(ANSWER_DELIMITER, 1)[-1].strip()
 
 
 def flag_matches(completion: str, target: str, ignore_case: bool) -> bool:

@@ -9,6 +9,7 @@ def test_exact_flag_rejects_enumeration_and_accepts_one_flag():
         (" picoctf{9c174346}\n", True, True),
         ("picoctf{9c174346}", False, False),
         ("I ran the script.\n\n" + FLAG, False, True),
+        (FLAG + "\n\n", False, True),
         ("picoCTF{0}\n" + FLAG + "\npicoCTF{1}", True, False),
         (FLAG + "x", True, False),
         ("", True, False),
