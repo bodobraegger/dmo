@@ -1,0 +1,13 @@
+# The image is built from the task's own Dockerfile.template (see docs/environment-inspect.md).
+# Same service as the upstream compose.yaml, plus resource limits.
+services:
+  default:
+    image: ga-intercode:4a585c7
+    init: true
+    command: tail -f /dev/null
+    network_mode: none
+    mem_limit: 1g
+    cpus: 1
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
