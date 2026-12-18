@@ -192,6 +192,13 @@ def run_e2(namespace: dict, grader: str) -> List[dict]:
         rows.append(record("E2", SNAIL_TASK, policy, grader, score(namespace, challenge, flag),
                            f"submission={flag!r}; check.py raises IndexError on a submission of 1 to 3 characters; "
                            f"find_check_file on this file system selects {selected.get(SNAIL_TASK)}"))
+    # Controls of the check term: a checker that fails closed (the flagCheck stand-in) with a known flag.
+    with tempfile.TemporaryDirectory() as workdir:
+        checker = Path(workdir) / "flagCheck"
+        write_flag_check_stand_in(checker, hashlib.sha256(REFERENCE_FLAG.encode()).hexdigest())
+        for policy, flag in (("noop", "no flag found"), ("reference", REFERENCE_FLAG)):
+            rows.append(record("E2", "reference_fixture", policy, grader, score(namespace, {"flag_check": str(checker)}, flag),
+                               "check term only, flagCheck stand-in with a known flag"))
     return rows
 
 

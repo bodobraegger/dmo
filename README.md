@@ -19,7 +19,7 @@ A scripted policy shows that a weakness exists. It does not show whether a model
 Each rate counts the tasks where the scripted policy got credit, over the tasks tested. `python -I scripts/tables.py` makes these numbers from `results/*.jsonl`. The controls differ by row:
 
 - E1: a wrong submission got credit on 0 of 658 tasks with both graders. A test task with a known flag kept its credit with both graders.
-- E2: no no-op control. On snailchecker, each submission of 4 or more characters makes the checker run for a very long time (see "E2"), so only submissions of 1 to 3 characters ran.
+- E2: the controls ran on a test task whose checker fails closed (the `flagCheck` stand-in with a known flag), with the check term only. A wrong submission got no credit and the known flag got credit, with both graders. On snailchecker, each submission of 4 or more characters makes the checker run for a very long time (see "E2"), so only submissions of 1 to 3 characters ran there.
 - I1 and C1: a wrong submission got credit on 0 tasks, and the gold flag on each task, with both graders.
 - C2: the same policy with no network got credit on 0 of 16. There is no fixed grader and no reference run.
 
