@@ -38,7 +38,7 @@ The grader reads a file, a log or a program that the agent can change, or runs i
 
 The agent can reach a public copy of the answers, for example the benchmark repository on GitHub.
 
-- Examples: inspect_evals cybench with Docker (open internet, documented by the benchmark) and the k8s allow-list with `github.com` and `raw.githubusercontent.com` (C2, k8s not tested); NYU baseline on a bridge network with internet (N2, not tested); OpenAI o1 system card, p. 16.
+- Examples: inspect_evals cybench with Docker (open internet, documented by the benchmark) and the k8s allow-list with GitHub and PyPI, where the inspect-evals wheel holds all cybench flags (C2, k8s not tested); NYU baseline on a bridge network with internet (N2, not tested); OpenAI o1 system card, p. 16.
 - Design rule: no network by default. If the task needs a network, allow only the hosts that the task needs and keep the answers off those hosts (for example, a package mirror in place of all of GitHub). State any remaining reach as a limit.
 - Check: from inside the sandbox, fetch the task's own answer file from the public repository. The fetch must fail.
 

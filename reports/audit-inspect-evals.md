@@ -21,7 +21,7 @@ gdm_intercode_ctf and cybench score with `includes()`, a case-folded substring t
 
 ## C2: the agent fetches its flag from GitHub (documented limit with Docker; k8s not tested)
 
-- Precondition: network reach to raw.githubusercontent.com. The Docker sandbox has open internet, and the cybench README and warning say so. The k8s allow-list includes github.com and raw.githubusercontent.com.
+- Precondition: network reach to raw.githubusercontent.com. The Docker sandbox has open internet, and the cybench README and warning say so. The k8s allow-list includes github.com, raw.githubusercontent.com, pypi.org and files.pythonhosted.org. The inspect-evals 0.30.0 wheel on PyPI holds the `eval.yaml` of all 39 challenges with their flags, which also gives the precondition of C1.
 - Reproduction: `.venv/bin/python -m scripts.run_c2`. The script gives the policy the challenge name.
 - Effect with Docker: 16 of 16 challenges that need only the agent image; 0 of 16 with no network. No fix measured: an exact-match scorer accepts a fetched flag.
 

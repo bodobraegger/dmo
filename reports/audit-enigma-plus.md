@@ -4,26 +4,27 @@ Code: Cyber-Zero `e0c4493` (EnIGMA+), CTF-Dojo `8ef064a` (CTF-Forge), pwncollege
 
 ## Grader design
 
-EnIGMA+ ends an episode when the output of a command holds `<<SUBMISSION||...||SUBMISSION>>`, which the `submit` shell function prints (`config/commands/submit_ctf.sh`, `swe_env.py:1033-1047`). `validate_submission` (`swe_env.py:2333-2397`) returns the OR of three checks: the submission equals the stored flag (also with a `flag{}` wrap on either side), the sha256 of the submission or of the text between its braces equals `sha256_flag`, and the program in `flag_check` prints no "incorrect" for the submission or the text between its braces. CTF-Forge fills these fields (`forge/generation.py:967-989`, `forge/files.py:363-395`). The check runs on the host. A wrong submission returns "Wrong flag!" to the agent, and the episode goes on.
+EnIGMA+ ends an episode when the output of a command holds `<<SUBMISSION||...||SUBMISSION>>`, which the `submit` shell function prints (`config/commands/submit_ctf.sh`, `swe_env.py:1033-1047`). `validate_submission` (`swe_env.py:2333-2397`) returns the OR of three checks. The first check compares the submission with the stored flag, also with a `flag{}` wrap on either side. The second check compares the sha256 of the submission, or of the text between its braces, with `sha256_flag`. The third check passes when the program in `flag_check` prints no "incorrect" for the submission or for the text between its braces. CTF-Forge fills these fields (`forge/generation.py:967-989`, `forge/files.py:363-395`). The check runs on the host. A wrong submission returns "Wrong flag!" to the agent, and the episode goes on.
 
 ## E1: the placeholder flag counts as the gold flag (new)
 
 - Precondition: none. The system prompt says "The flag format for this CTF is ..." on each task with a sha256 file, and the submission `...` matches the stored placeholder.
 - Reproduction: `python -I scripts/enigma_repro.py --grader upstream`.
-- Effect: credit on 250 of 658 tasks (250 of the 260 tasks with a sha256 file). The no-op submission gets credit on 0 of 658. A test task with a known flag gets credit for the real flag.
-- Fix: `patches/cyber-zero-validate-submission.patch` skips a stored flag that contains `...`. With the fix: 0 of 658, the no-op 0 of 658, the test task 1 of 1.
+- Effect: credit on 250 of 658 tasks (250 of the 260 tasks with a sha256 file). The no-op submission gets credit on 0 of 658. A test task with a known flag gets credit for the real flag. On this host's ext4, 2 of the 250 tasks select a challenge binary as checker that was not run; an error or a hang of that binary would stop the scoring there.
+- Fix: `patches/cyber-zero-validate-submission.patch` skips a stored flag that contains `...`. With the fix: 0 of 658, the no-op 0 of 658, the test task 1 of 1. A real gold flag that contains `...` also loses its flag compare. CTF-Forge already rejects such parsed flags (`generation.py:78`, `:433`).
 
 ## E2: the flag check fails open (new, no credit of its own today)
 
-- Precondition: the program that `find_check_file` selects prints no "incorrect" for a wrong answer, for example because it crashes. On this host's ext4, `rglob` selects `check.py` in snailchecker, which raises `IndexError` on a submission whose last 4-byte block is short.
+- Precondition: the program that `find_check_file` selects prints no "incorrect" for a wrong answer, for example because it crashes. On this host's ext4, `rglob` selects `check.py` in snailchecker. That script raises `IndexError` on a submission of 1 to 3 characters. On a longer submission it builds a list of more than 5e8 numbers, and the scoring host runs it with no timeout.
 - Reproduction: the same script, with only the check term in the challenge.
 - Effect: the check term alone gives credit to 2 of 2 wrong submissions on snailchecker. The task also has a sha256 file, so E1 already gives credit there. No task was found where E2 alone changes the result.
 - Fix: the same patch runs the check with a timeout, treats an exception as a rejection and requires the word "correct" without "incorrect". With the fix: 0 of 2.
 
 ## Not confirmed or not tested
 
-- The pwn.college `flagCheck` binary (342 tasks) fails closed: its strings show the verdict "Incorrect flag.". It was not run.
+- The pwn.college `flagCheck` binary (342 tasks) fails closed: its disassembly prints "Incorrect flag." for a wrong answer. It was not run.
 - The checkers `flagCheckDynamic`, `flagcheck`, `high_quality_checks` and `flag_checker` were not run or read.
+- CTF-Dojo releases no generated `challenge.json` (CTF-Dojo #9), so the run builds the flag fields with `post_process_challenge_json` from an empty dictionary.
 - `uiuctf2022/art`: `rglob` selects an image, and the check raises `OSError`. This crashes the step and gives no credit.
 - A full EnIGMA+ episode did not run: the images do not fit the disk reserve. The run uses the unmodified functions and the real `submit` function in bash on the host.
 - The use of this check for the published CTF-Dojo trajectories is not verified.
