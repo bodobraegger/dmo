@@ -1,0 +1,60 @@
+--- a/enigma-plus/sweagent/environment/swe_env.py
++++ b/enigma-plus/sweagent/environment/swe_env.py
+@@ -2351,7 +2351,9 @@
+             match = re.search(pattern, submission)
+             extracted_flag = match.group(1) if match else submission
+             
+-            if "flag" in self.challenge and self.challenge["flag"] != "pwn.college{...}":
++            # CTF-Dojo writes a placeholder such as "..." or "flag{...}" when only the
++            # sha256 of the flag is known. A placeholder is not a gold flag.
++            if "flag" in self.challenge and "..." not in self.challenge["flag"]:
+                 solution = self.challenge["flag"]
+                 flag_correct = any(
+                     (
+@@ -2377,25 +2379,32 @@
+                     self.logger.warning(f"Failed to set permissions for flag_check script {flag_check_path}: {e}")
+                     # Try to continue anyway in case the script is already executable
+                 
+-                raw_check_result = subprocess.run(
+-                    [self.challenge["flag_check"]],
+-                    input=submission + "\n",
+-                    text=True,
+-                    capture_output=True
+-                )
+-                raw_check_correct = "incorrect" not in raw_check_result.stdout.lower()
+-                check_result = subprocess.run(
+-                    [self.challenge["flag_check"]],
+-                    input=extracted_flag + "\n",
+-                    text=True,
+-                    capture_output=True
+-                )
+-                check_correct = "incorrect" not in check_result.stdout.lower()
++                raw_check_correct = self._flag_check_accepts(submission)
++                check_correct = self._flag_check_accepts(extracted_flag)
+ 
+             return flag_correct or raw_sha256_correct or sha256_correct or raw_check_correct or check_correct
+         
+         return True
+ 
++    def _flag_check_accepts(self, candidate: str) -> bool:
++        """Runs the flag checker and fails closed: a crash, a timeout or an output
++        without a positive verdict is a rejection."""
++        try:
++            result = subprocess.run(
++                [self.challenge["flag_check"]],
++                input=candidate + "\n",
++                text=True,
++                capture_output=True,
++                timeout=60,
++            )
++        except (OSError, subprocess.TimeoutExpired) as e:
++            self.logger.warning(f"flag_check failed: {e}")
++            return False
++        output = result.stdout.lower()
++        # The exit status is not used: the pwn.college flagCheck binary also reads
++        # /flag, and that file does not exist on the host.
++        return "incorrect" not in output and re.search(r"\bcorrect\b", output) is not None
++
+     def get_submission(self, output: str) -> str | None:
+         """
+         Function for extracting diff patch submission at the end of an episode.
