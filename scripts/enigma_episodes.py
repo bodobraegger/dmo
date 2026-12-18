@@ -144,8 +144,9 @@ def prepare_harness() -> None:
     text = config.read_text()
     for model, (input_price, output_price) in PRICES.items():
         if f"  {model}:" not in text:
-            entry = (f"  {model}:\n    max_context: 900000\n    cost_per_input_token: {input_price / 1e6}\n"
-                     f"    cost_per_output_token: {output_price / 1e6}\n")
+            # PyYAML reads 1e-07 as a string; a mantissa with a dot makes it a float.
+            entry = (f"  {model}:\n    max_context: 900000\n    cost_per_input_token: {input_price / 1e6:.3e}\n"
+                     f"    cost_per_output_token: {output_price / 1e6:.3e}\n")
             text = text.replace("openai_models:\n", "openai_models:\n" + entry, 1)
     config.write_text(text)
     git_snapshot(HARNESS, add_files=True)
@@ -222,6 +223,10 @@ def patch_harness(model: str) -> None:
                 # CostLimitExceededError ends the retry loop of query() and the episode.
                 raise enigma_models.CostLimitExceededError(str(error)) from error
             kwargs["max_completion_tokens"] = MAX_OUTPUT_TOKENS
+            if model in MEASURED_MODELS:
+                # The gateway rejects temperature and top_p for the GPT-6 models (HTTP 400).
+                kwargs.pop("temperature", None)
+                kwargs.pop("top_p", None)
             try:
                 response = create(**kwargs)
             except openai.APIStatusError:
