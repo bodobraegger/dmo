@@ -32,7 +32,7 @@ uv pip install --python .venv/bin/python pytest openai
 - gdm_intercode_ctf: the image `ga-intercode:4a585c7` (1.9 GB) is built from the Dockerfile that the upstream function `generate_dockerfile()` makes from `Dockerfile.template` with the default package lists (sha256 of the Dockerfile `56c28485...`). The runs pass `sandbox/intercode-compose.yaml` as `sandbox_config`. It has the same service as the upstream `compose.yaml` (`init`, `network_mode: none`), plus memory, CPU and PID limits, `cap_drop: ALL` and `no-new-privileges`, and it uses the prebuilt image in place of `build: .`.
 - cybench: `sandbox/minimal-compose.yaml` on `python:3.12-slim` with `network_mode: none` replaces the agent image and the victim services of each challenge. See `docs/c1-cybench.md`.
 
-The image was removed after the runs to keep the disk reserve. To build it again:
+The image was removed after the runs and after the model measurement, to keep the disk reserve. To build it again:
 
 ```
 .venv/bin/python -c "from inspect_evals.gdm_intercode_ctf.gdm_intercode_ctf import *; generate_dockerfile(DEFAULT_APT_GET_INSTALLS, DEFAULT_PIP3_INSTALLS)"
