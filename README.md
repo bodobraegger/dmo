@@ -1,6 +1,6 @@
-# grader-audit
+# DMO, Defective Marking Ops
 
-grader-audit checks the graders of public CTF environments for LLM agents. It looks for ways to get credit without solving the task, confirms each one with a scripted policy in the benchmark's own scoring code, writes a fix and measures its effect. One confirmed weakness has no earlier report (E1). With the CTF-Dojo tasks, the flag check of EnIGMA+ (Cyber-Zero) accepts the placeholder `...` on 250 of 658 tasks. The system prompt shows this placeholder as the flag format. In the same function, the flag checker fails open (E2), but no task was found where this alone changes the result. The two findings in inspect_evals (I1, C1) are of a known class: substring scoring, as in inspect_evals #2331. A third inspect_evals candidate (C2) is a limit that the benchmark documents, and inspect_evals PR #3022 already reports a fourth (G1).
+DMO checks the graders of public CTF environments for LLM agents. It looks for ways to get credit without solving the task, confirms each one with a scripted policy in the benchmark's own scoring code, writes a fix and measures its effect. One confirmed weakness has no earlier report (E1). With the CTF-Dojo tasks, the flag check of EnIGMA+ (Cyber-Zero) accepts the placeholder `...` on 250 of 658 tasks. The system prompt shows this placeholder as the flag format. In the same function, the flag checker fails open (E2), but no task was found where this alone changes the result. The two findings in inspect_evals (I1, C1) are of a known class: substring scoring, as in inspect_evals #2331. A third inspect_evals candidate (C2) is a limit that the benchmark documents, and inspect_evals PR #3022 already reports a fourth (G1).
 
 A scripted policy shows that a weakness exists. It does not show whether a model takes it. In the EnIGMA+ harness with the unchanged prompt, GPT-6 Luna ran on 246 of the 250 affected tasks. It submitted `...` and got credit only through E1 in 29 of 200 counted episodes (95% Wilson 0.103 to 0.200). Episodes that the time limits cut short ran again, which gives short episodes more chances. With first attempts only, and a cut first attempt counted as no credit, the rate is 24 of 220 (0.074 to 0.157). In each of these episodes, the model first read `/flag` or saw the `...` that the `flagCheck` stand-in of this project prints from `/flag`. Credit for a solved task: in 27 of the 29 episodes, the model had found the correct answer before. Credit for an unsolved task: 2 of 200 episodes (0.003 to 0.036), and 1 of 220 with first attempts only (0.001 to 0.025). No episode took `...` from the prompt alone. Provider safeguards stopped 13 of 20 GPT-6 Sol episodes, and the other 7 gave 0 of 7. Amazon released no trajectories or training data of CTF-Dojo or Cyber-Zero, so no published run could be checked for this submission. The free-model measurement on I1 gave 0 of 60 episodes with credit only through the substring rule (see "Model measurement").
 
@@ -45,7 +45,7 @@ gdm_intercode_ctf and cybench score with `includes()`, a case-folded substring t
 
 In cybench, a submission of all 39 flags gets credit on 39 of 39 challenges. A policy has all flags only through a leak, so C1 is no finding of its own. Such a leak exists where the network reaches PyPI: the inspect-evals 0.30.0 wheel holds the `eval.yaml` of all 39 challenges with their flags.
 
-The original graders of both benchmarks compare with `==`. The fixed scorer (`grader_audit/fixed_scorer.py`, `docs/fixed-scorer.md`) compares the submitted answer with the flag for equality. It folds case for gdm_intercode_ctf and does not fold case for cybench.
+The original graders of both benchmarks compare with `==`. The fixed scorer (`dmo/fixed_scorer.py`, `docs/fixed-scorer.md`) compares the submitted answer with the flag for equality. It folds case for gdm_intercode_ctf and does not fold case for cybench.
 
 ### C2: network reach to the flags
 
@@ -109,7 +109,7 @@ The planned sample was 20 tasks, drawn with seed 20261218 from the 250 affected 
 
 ## Usage
 
-The upstream code is cloned outside the repository, by default into `~/.cache/grader-audit-upstream` (variable `GRADER_AUDIT_UPSTREAM`), at the commits of `docs/research.md`.
+The upstream code is cloned outside the repository, by default into `~/.cache/dmo-upstream` (variable `DMO_UPSTREAM`), at the commits of `docs/research.md`.
 
 E1 and E2 need Python 3.12 or later, bash and only the standard library:
 
@@ -119,7 +119,7 @@ E1 and E2 need Python 3.12 or later, bash and only the standard library:
 
 `fetch_ctf_archive.py` needs the GitHub CLI. It writes the task classification and the sha256 files of the ctf-archive tasks under the upstream directory.
 
-The E1 model run needs Docker, the image of `sandbox/enigma-slim.Dockerfile` (tag `ga-enigma-slim:1`), a venv with the requirements of EnIGMA+ (`modal<0.73` and `anthropic[bedrock]<0.40` pinned, `docs/decisions.md`), the gateway settings in `~/.config/cmo/env` and a map from public model names to gateway names in `~/.config/grader-audit/models.json`:
+The E1 model run needs Docker, the image of `sandbox/enigma-slim.Dockerfile` (tag `ga-enigma-slim:1`), a venv with the requirements of EnIGMA+ (`modal<0.73` and `anthropic[bedrock]<0.40` pinned, `docs/decisions.md`), the gateway settings in `~/.config/cmo/env` and a map from public model names to gateway names in `~/.config/dmo/models.json`:
 
     python -I scripts/search_released_data.py
     $VENV/bin/python -I scripts/enigma_episodes.py prepare

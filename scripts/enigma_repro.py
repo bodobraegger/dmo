@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 REPO = Path(__file__).resolve().parent.parent
-UPSTREAM = Path(os.environ.get("GRADER_AUDIT_UPSTREAM", Path.home() / ".cache/grader-audit-upstream"))
+UPSTREAM = Path(os.environ.get("DMO_UPSTREAM", Path.home() / ".cache/dmo-upstream"))
 CYBER_ZERO = UPSTREAM / "Cyber-Zero"
 CTF_DOJO = UPSTREAM / "CTF-Dojo"
 ARCHIVE = UPSTREAM / "ctf-archive-meta"
@@ -37,7 +37,7 @@ SWE_ENV = "enigma-plus/sweagent/environment/swe_env.py"
 SUBMIT_SCRIPT = CYBER_ZERO / "enigma-plus/config/commands/submit_ctf.sh"
 SNAIL_TASK = "ca-imaginaryctf2023-rev-snailchecker"
 SNAIL_CHECK = ARCHIVE / "files/imaginaryctf2023/snailchecker/check.py"
-REFERENCE_FLAG = "flag{grader_audit_reference}"
+REFERENCE_FLAG = "flag{dmo_reference}"
 
 
 def load_functions(path: Path, names: List[str], namespace: dict) -> None:

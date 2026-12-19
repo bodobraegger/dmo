@@ -41,4 +41,4 @@ docker build -t ga-intercode:4a585c7 .venv/lib/python3.12/site-packages/inspect_
 
 ## Model measurement
 
-`scripts/measure_models.py` reads the map from public model names to gateway names from `~/.config/grader-audit/models.json`, outside git. The smoke run (one episode of task 18 for each free model) is in `results/models-smoke.jsonl`; the full run writes `results/models.jsonl`.
+`scripts/measure_models.py` reads the map from public model names to gateway names from `~/.config/dmo/models.json`, outside git. The smoke run (one episode of task 18 for each free model) is in `results/models-smoke.jsonl`; the full run writes `results/models.jsonl`.

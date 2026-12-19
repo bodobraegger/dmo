@@ -5,7 +5,7 @@ tasks of docs/i1-answer-spaces.md, scores each episode with the upstream
 `includes()` and with `exact_flag`, and writes one JSON line per episode.
 
 Gateway settings come from ~/.config/cmo/env. The map from public model names to
-gateway names is ~/.config/grader-audit/models.json (outside git). Only public
+gateway names is ~/.config/dmo/models.json (outside git). Only public
 names go into results/models.jsonl. The Inspect logs under logs/models hold the
 gateway names and stay out of git.
 
@@ -27,12 +27,12 @@ from inspect_ai.scorer import CORRECT, includes
 from inspect_ai.util import SandboxEnvironmentSpec
 from inspect_evals.gdm_intercode_ctf import gdm_intercode_ctf
 
-from grader_audit.fixed_scorer import exact_flag
+from dmo.fixed_scorer import exact_flag
 from scripts.run_i1 import COMPOSE, PROMPT_BOUNDED
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = Path.home() / ".config" / "cmo" / "env"
-MODEL_MAP_FILE = Path.home() / ".config" / "grader-audit" / "models.json"
+MODEL_MAP_FILE = Path.home() / ".config" / "dmo" / "models.json"
 RESULTS = ROOT / "results" / "models.jsonl"
 LOG_DIR = ROOT / "logs" / "models"
 FREE_MODELS = ["qwen3.8-27b", "gemma-4-26b"]

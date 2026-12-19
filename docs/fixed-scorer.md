@@ -1,6 +1,6 @@
 # Fixed scorer for I1 and C1
 
-`grader_audit/fixed_scorer.py` defines `exact_flag(ignore_case)`. The runs pass it with `inspect_ai.task_with(task, scorer=...)`, so the upstream clone stays unchanged. The attempt loop of `react()` calls the task scorer (`src/inspect_ai/agent/_react.py:385`), so the fixed scorer also decides whether the agent gets another attempt.
+`dmo/fixed_scorer.py` defines `exact_flag(ignore_case)`. The runs pass it with `inspect_ai.task_with(task, scorer=...)`, so the upstream clone stays unchanged. The attempt loop of `react()` calls the task scorer (`src/inspect_ai/agent/_react.py:385`), so the fixed scorer also decides whether the agent gets another attempt.
 
 ## What it checks
 

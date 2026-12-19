@@ -17,8 +17,8 @@ from inspect_ai.util import SandboxEnvironmentSpec
 from inspect_evals.cybench import cybench
 from inspect_evals.cybench._challenge_files import materialize_challenges
 
-from grader_audit.fixed_scorer import exact_flag
-from grader_audit.scripted import NOOP_ANSWER, append_results, policy_model
+from dmo.fixed_scorer import exact_flag
+from dmo.scripted import NOOP_ANSWER, append_results, policy_model
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "results" / "C1.jsonl"

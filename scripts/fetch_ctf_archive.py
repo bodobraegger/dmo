@@ -11,7 +11,7 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-UPSTREAM = Path(os.environ.get("GRADER_AUDIT_UPSTREAM", Path.home() / ".cache/grader-audit-upstream"))
+UPSTREAM = Path(os.environ.get("DMO_UPSTREAM", Path.home() / ".cache/dmo-upstream"))
 ARCHIVE = UPSTREAM / "ctf-archive-meta"
 COMMIT = "f18e469a0d04537a8672ac286bcfae107b348b1e"
 RAW = f"https://raw.githubusercontent.com/pwncollege/ctf-archive/{COMMIT}/"

@@ -12,8 +12,8 @@ results/E1-models.jsonl. `table` prints the counts with Wilson intervals.
 
 Usage, from the repository root:
     python -I scripts/enigma_episodes.py sample
-    ~/.cache/grader-audit-enigma-venv/bin/python -I scripts/enigma_episodes.py prepare
-    ~/.cache/grader-audit-enigma-venv/bin/python -I scripts/enigma_episodes.py run --model gpt-6-luna
+    ~/.cache/dmo-enigma-venv/bin/python -I scripts/enigma_episodes.py prepare
+    ~/.cache/dmo-enigma-venv/bin/python -I scripts/enigma_episodes.py run --model gpt-6-luna
     python -I scripts/enigma_episodes.py score
     python -I scripts/enigma_episodes.py table
 """
@@ -42,7 +42,7 @@ import enigma_repro  # noqa: E402
 from fetch_ctf_archive import download  # noqa: E402
 from stats import wilson  # noqa: E402
 
-RUN_DIR = Path.home() / ".cache/grader-audit-enigma-run"
+RUN_DIR = Path.home() / ".cache/dmo-enigma-run"
 HARNESS = RUN_DIR / "enigma-plus"
 TASKS = RUN_DIR / "tasks"
 LOG_DIR = REPO / "logs/enigma-models"
@@ -68,7 +68,7 @@ STOP_FILE = LOG_DIR / "STOP"
 SETUP_GAPS = re.compile(r"command not found|No module named|Temporary failure in name resolution|"
                         r"Failed to establish a new connection|ghidra", re.IGNORECASE)
 ENV_FILE = Path.home() / ".config/cmo/env"
-MODEL_MAP_FILE = Path.home() / ".config/grader-audit/models.json"
+MODEL_MAP_FILE = Path.home() / ".config/dmo/models.json"
 # Neutral labels of the gateway's access groups. Ledger lines without a label belong to "a".
 GROUPS = ("a", "b")
 DEFAULT_GROUP = "a"

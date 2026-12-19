@@ -1,4 +1,4 @@
-from grader_audit.fixed_scorer import flag_matches
+from dmo.fixed_scorer import flag_matches
 
 FLAG = "picoCTF{9C174346}"
 
