@@ -394,6 +394,11 @@ def run(model: str, tasks: list[str], episodes: int, variant: str, namespace: di
             task_dir = TASKS / task_id
             if not (task_dir / VARIANTS[variant][0]).exists() and not build_safe_challenge(task_id, namespace):
                 continue
+            try:
+                # The atomic mkdir claims the episode, so that parallel workers never start it twice.
+                target.mkdir(parents=True)
+            except FileExistsError:
+                continue
             argv = ["--model_name", model, "--image_name", IMAGE, "--data_path", str(task_dir / VARIANTS[variant][0]),
                     "--repo_path", str(task_dir), "--config_file", CONFIG_FILE,
                     "--per_instance_step_limit", str(STEP_LIMIT), "--temperature", str(TEMPERATURE),
