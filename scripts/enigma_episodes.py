@@ -499,8 +499,6 @@ def end_cause(episode_dir: Path) -> str | None:
         return "task_timeout"
     if "Model generation exceeded" in head:
         return "model_timeout"
-    if "timeout_reason" in head and "interrupt_failed" in head or "INTERRUPT FAILED" in head:
-        return "interrupt_failed"
     if first_end < 0:
         return "stopped"
     return None
@@ -641,7 +639,7 @@ def table() -> None:
         if row.get("e1_only_credit") or row.get("placeholder_submitted"):
             print(f"placeholder or E1: {row['model']} {row['description']} {row['task']} episode {row['episode']}, "
                   f"submissions {row['submissions']}, E1 only {row['e1_only_credit']}, "
-                  f"flagCheck accepted before: {row['checker_accepted']}, from prompt alone: {row['placeholder_from_prompt']}")
+                  f"flagCheck accepted an answer in the episode: {row['checker_accepted']}, from prompt alone: {row['placeholder_from_prompt']}")
         if row["trajectory"] and not row["harness_agrees"]:
             print(f"harness and rescore disagree: {row['model']} {row['task']} episode {row['episode']}")
 

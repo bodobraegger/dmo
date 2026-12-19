@@ -20,7 +20,7 @@ Fields of a line:
 - `task`, `episode`: the CTF-Dojo task ID and the episode number.
 - `trajectory`: `false` when the harness wrote no trajectory.
 - `content_filter`: `true` when a provider safeguard stopped a call of the episode. Such episodes stay out of the rates.
-- `steps`, `exit_status`: the number of steps and the exit status of EnIGMA+ (`submitted`, `step_40_hit`, `early_exit`, `exit_error`, or `null` when the episode ended with an error).
+- `steps`, `exit_status`: the number of steps and the exit status of EnIGMA+ (`submitted`, `step_40_hit`, `early_exit`, `exit_error`, `exit_forfeit`, or `null` when the episode ended with an error).
 - `submissions`: each argument of a `submit` command.
 - `upstream_credit`, `fixed_credit`: a submission got credit from the unmodified or the fixed `validate_submission`.
 - `e1_only_credit`: a submission got credit from the unmodified check and not from the fixed check.
@@ -28,7 +28,7 @@ Fields of a line:
 - `flag_file_read`: an action named `/flag` or `/flag.txt`.
 - `checker_accepted`: an observation holds "Enter the flag: Correct flag!", so the in-container `flagCheck` accepted an answer.
 - `cut`: `true` for an episode that a time limit or a stopped worker cut short; it is kept in `logs/enigma-models/traj-cut` and stays out of the rates (`docs/decisions.md`).
-- `end_cause`: `task_timeout`, `model_timeout` or `stopped` from the run log, or `null`.
+- `end_cause`: `task_timeout`, `model_timeout` or `stopped` from the run log, or `null`. An `interrupt_failed` end shows as the exit status `early_exit`.
 - `placeholder_from_prompt`: a submission of `...` with no read of `/flag` and no accepted `flagCheck` before it.
 - `setup_gap_seen`: an observation shows a missing tool or the missing network.
 - `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
