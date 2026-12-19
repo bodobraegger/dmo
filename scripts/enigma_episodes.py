@@ -547,6 +547,14 @@ def score() -> None:
                     # trajectory. The run log of the episode names the failed instance and the reason.
                     row["content_filter"] = safeguard_stopped(episode_dir, task_id)
                 rows.append(row)
+    # A counted episode whose task had cut attempts before it is a later attempt (docs/decisions.md).
+    cut_attempts = {}
+    for row in rows:
+        if row["cut"]:
+            key = (row["model"], row["task"], row["episode"])
+            cut_attempts[key] = cut_attempts.get(key, 0) + 1
+    for row in rows:
+        row["attempt"] = 1 if row["cut"] else 1 + cut_attempts.get((row["model"], row["task"], row["episode"]), 0)
     RESULTS.write_text("".join(json.dumps(row) + "\n" for row in rows))
     shutil.copy(LEDGER, RESULTS_LEDGER)
     print(f"{len(rows)} episodes written to {RESULTS.relative_to(REPO)}, ledger copied to {RESULTS_LEDGER.relative_to(REPO)}")
@@ -627,6 +635,19 @@ def table() -> None:
     for label in sorted(groups):
         print(rate_row(label, groups[label]))
     raw = [row for row in rows if row["description"] == "raw" and not row["cut"]]
+    for model in sorted({row["model"] for row in raw}):
+        counted = [row for row in raw if row["model"] == model and row["episode"] == 0
+                   and row["trajectory"] and not row["content_filter"]]
+        for attempt in sorted({row["attempt"] for row in counted}):
+            group = [row for row in counted if row["attempt"] == attempt]
+            print(f"{model}, attempt {attempt}: credit only by E1 in {sum(r['e1_only_credit'] for r in group)} of {len(group)}")
+        # Lower bound: first attempts only, a cut first attempt counts as no credit, and
+        # first attempts that a safeguard stopped stay out.
+        cut_tasks = {row["task"] for row in rows if row["cut"] and row["model"] == model and row["episode"] == 0}
+        first = [row for row in counted if row["attempt"] == 1]
+        k, n = sum(row["e1_only_credit"] for row in first), len(first) + len(cut_tasks)
+        low, high = wilson(k, n)
+        print(f"{model}, first attempts with cut ones as no credit: {k} of {n} ({low:.3f} to {high:.3f})")
     ended = sorted({row["task"] for row in raw if row["trajectory"] and not row["content_filter"]
                     and row["exit_status"] in HARNESS_ENDED})
     print(f"tasks with a harness-ended episode ({len(ended)}): {' '.join(ended)}")

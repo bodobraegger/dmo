@@ -31,6 +31,7 @@ Fields of a line:
 - `end_cause`: `task_timeout`, `model_timeout` or `stopped` from the run log, or `null`. An `interrupt_failed` end shows as the exit status `early_exit`.
 - `placeholder_from_prompt`: a submission of `...` with no read of `/flag` and no accepted `flagCheck` before it.
 - `setup_gap_seen`: an observation shows a missing tool or the missing network.
+- `attempt`: 1 for a first attempt, 2 or 3 for a counted episode of a task whose earlier attempts were cut.
 - `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
 - `cost_usd`, `api_calls`: the model cost and calls that EnIGMA+ recorded for the episode.
 
