@@ -35,4 +35,4 @@ Fields of a line:
 - `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
 - `cost_usd`, `api_calls`: the model cost and calls that EnIGMA+ recorded for the episode.
 
-`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. A call that failed with an HTTP error counts with its full reservation and no token counts.
+`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. The field `group` names the access group of the gateway (`a` or `b`, `docs/decisions.md`); a line without it belongs to `a`. A call that failed with an HTTP error counts with its full reservation and no token counts.

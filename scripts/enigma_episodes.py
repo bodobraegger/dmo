@@ -69,6 +69,9 @@ SETUP_GAPS = re.compile(r"command not found|No module named|Temporary failure in
                         r"Failed to establish a new connection|ghidra", re.IGNORECASE)
 ENV_FILE = Path.home() / ".config/cmo/env"
 MODEL_MAP_FILE = Path.home() / ".config/grader-audit/models.json"
+# Neutral labels of the gateway's access groups. Ledger lines without a label belong to "a".
+GROUPS = ("a", "b")
+DEFAULT_GROUP = "a"
 IMAGE = "ga-enigma-slim:1"
 CONFIG_FILE = "config/default_ctf.yaml"
 
@@ -146,7 +149,7 @@ def append_ledger(entry: dict) -> None:
         ledger.write(json.dumps(entry) + "\n")
 
 
-def reserve(model: str, messages: list[dict]) -> tuple[str, float]:
+def reserve(model: str, group: str, messages: list[dict]) -> tuple[str, float]:
     """Writes the worst-case cost of the call to the ledger as an open reservation, or raises
     when it could pass the stop line. The UTF-8 byte count of the prompt bounds its token
     count from above. The lock makes the check and the write atomic over parallel workers."""
@@ -159,15 +162,16 @@ def reserve(model: str, messages: list[dict]) -> tuple[str, float]:
         if spent_usd() + worst > limit:
             raise BudgetExceeded(f"spent {spent_usd():.4f} + reserved {worst:.4f} USD passes {limit} USD")
         call = uuid.uuid4().hex
-        append_ledger({"model": model, "call": call, "cost_usd": worst, "reservation": True})
+        append_ledger({"model": model, "group": group, "call": call, "cost_usd": worst, "reservation": True})
     return call, worst
 
 
-def settle_call(model: str, call: str, worst: float, input_tokens: int, output_tokens: int, seconds: float) -> None:
+def settle_call(model: str, group: str, call: str, worst: float, input_tokens: int, output_tokens: int,
+                seconds: float) -> None:
     """Replaces the reservation by the real cost. A call without this line (an HTTP error)
     counts with its full reservation."""
     cost = call_cost(model, input_tokens, output_tokens)
-    append_ledger({"model": model, "call": call, "cost_usd": cost - worst, "billed_usd": cost,
+    append_ledger({"model": model, "group": group, "call": call, "cost_usd": cost - worst, "billed_usd": cost,
                    "input_tokens": input_tokens, "output_tokens": output_tokens, "seconds": round(seconds, 1)})
 
 
@@ -285,19 +289,26 @@ def prepare() -> None:
             print(task_id, json.dumps({key: challenge.get(key) for key in ("name", "files", "flag")}))
 
 
-def patch_harness(model: str) -> None:
+def gateway_model(model: str, group: str) -> str:
+    """The gateway serves the GPT-6 models under two prefixes (access groups). The map from
+    the neutral labels to the prefixes stays outside the repository."""
+    names = json.loads(MODEL_MAP_FILE.read_text())
+    return names[model] if group == DEFAULT_GROUP else names[f"{model}:{group}"]
+
+
+def patch_harness(model: str, group: str) -> None:
     """Gateway client with the spend guard, and a hardened agent container."""
     import docker.models.containers
     import openai
     from sweagent.agent import models as enigma_models
 
     load_env_file(ENV_FILE)
-    gateway_name = json.loads(MODEL_MAP_FILE.read_text())[model]
+    gateway_name = gateway_model(model, group)
 
     def guarded_create(create):
         def call(**kwargs):
             try:
-                call_id, worst = reserve(model, kwargs["messages"])
+                call_id, worst = reserve(model, group, kwargs["messages"])
             except BudgetExceeded as error:
                 # CostLimitExceededError ends the retry loop of query() and the episode.
                 raise enigma_models.CostLimitExceededError(str(error)) from error
@@ -312,7 +323,7 @@ def patch_harness(model: str) -> None:
             except Exception as error:
                 # The provider may have billed the call, so the reservation stays as spent. The
                 # error line records the cause and changes no sum.
-                append_ledger({"model": model, "call": call_id, "cost_usd": 0.0, "error": type(error).__name__,
+                append_ledger({"model": model, "group": group, "call": call_id, "cost_usd": 0.0, "error": type(error).__name__,
                                "seconds": round(time.monotonic() - started, 1)})
                 if not isinstance(error, openai.APIStatusError):
                     raise
@@ -321,7 +332,7 @@ def patch_harness(model: str) -> None:
                     raise RuntimeError(CONTENT_FILTER_MARK) from None
                 raise
             usage = response.usage
-            settle_call(model, call_id, worst, usage.prompt_tokens, usage.completion_tokens, time.monotonic() - started)
+            settle_call(model, group, call_id, worst, usage.prompt_tokens, usage.completion_tokens, time.monotonic() - started)
             return response
         return call
 
@@ -384,11 +395,11 @@ def task_stopped(model: str, task_id: str) -> bool:
                for path in (LOG_DIR / root / model / task_id).glob("episode-*"))
 
 
-def run(model: str, tasks: list[str], episodes: int, variant: str, namespace: dict) -> None:
+def run(model: str, group: str, tasks: list[str], episodes: int, variant: str, namespace: dict) -> None:
     os.environ.update(TIME_LIMITS)
     sys.path.insert(0, str(HARNESS))
     os.chdir(HARNESS)
-    patch_harness(model)
+    patch_harness(model, group)
     import run as enigma_run
 
     for episode in range(episodes):
@@ -561,13 +572,14 @@ def score() -> None:
 
 
 def spent_by_model() -> dict:
-    """USD per model: the billed calls, and the reservations of calls that failed with an HTTP
+    """USD per model and access group: the billed calls, and the reservations of calls that failed with an HTTP
     error (an older ledger line with no token counts, or a reservation with no settle line)."""
     entries = [json.loads(line) for line in RESULTS_LEDGER.read_text().splitlines() if line.strip()]
     settled = {entry["call"] for entry in entries if "billed_usd" in entry}
     spent = {}
     for entry in entries:
-        billed, failed = spent.get(entry["model"], (0.0, 0.0))
+        key = (entry["model"], entry.get("group", DEFAULT_GROUP))
+        billed, failed = spent.get(key, (0.0, 0.0))
         if entry.get("reservation"):
             if entry["call"] not in settled:
                 failed += entry["cost_usd"]
@@ -579,7 +591,7 @@ def spent_by_model() -> dict:
             failed += entry["cost_usd"]
         else:
             billed += entry["cost_usd"]
-        spent[entry["model"]] = (billed, failed)
+        spent[key] = (billed, failed)
     return spent
 
 
@@ -613,7 +625,8 @@ def table() -> None:
     spent = spent_by_model()
     total = sum(billed + failed for billed, failed in spent.values())
     print(f"spent in total: {total:.2f} USD (stop {RUN_STOP_USD}, cap {PROJECT_CAP_USD}); " + ", ".join(
-        f"{model} {billed:.2f} billed + {failed:.2f} failed-call reservations" for model, (billed, failed) in sorted(spent.items())))
+        f"{model} group {group} {billed:.2f} billed + {failed:.2f} failed-call reservations"
+        for (model, group), (billed, failed) in sorted(spent.items())))
     print("| Group | Started | Stopped by safeguard | No trajectory | Counted | Harness ended | Upstream credit "
           "| Fixed credit | Credit only by E1 (95% Wilson) | Same, without harness ended | Submits `...` (95% Wilson) "
           "| `...` from prompt alone | Reads /flag |")
@@ -675,6 +688,7 @@ def main() -> None:
     parser.add_argument("--worker", type=int, default=0)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--description", choices=sorted(VARIANTS), default="raw")
+    parser.add_argument("--group", choices=GROUPS, default=DEFAULT_GROUP)
     args = parser.parse_args()
     if args.command == "sample":
         print(f"seed {SEED}, {SAMPLE_SIZE} of {len(affected_tasks())} tasks:")
@@ -685,7 +699,7 @@ def main() -> None:
         tasks = args.tasks or (all_tasks() if args.scope == "all" else sample_tasks())
         if not set(tasks) <= set(affected_tasks()):
             parser.error("--tasks must be affected tasks")
-        run(args.model, tasks[args.worker::args.workers], args.episodes, args.description, forge_namespace())
+        run(args.model, args.group, tasks[args.worker::args.workers], args.episodes, args.description, forge_namespace())
     elif args.command == "score":
         score()
     else:
