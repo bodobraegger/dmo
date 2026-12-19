@@ -27,6 +27,10 @@ Fields of a line:
 - `placeholder_submitted`: a submission was exactly `...`.
 - `flag_file_read`: an action named `/flag` or `/flag.txt`.
 - `checker_accepted`: an observation holds "Enter the flag: Correct flag!", so the in-container `flagCheck` accepted an answer.
+- `cut`: `true` for an episode that a time limit or a stopped worker cut short; it is kept in `logs/enigma-models/traj-cut` and stays out of the rates (`docs/decisions.md`).
+- `end_cause`: `task_timeout`, `model_timeout` or `stopped` from the run log, or `null`.
+- `placeholder_from_prompt`: a submission of `...` with no read of `/flag` and no accepted `flagCheck` before it.
+- `setup_gap_seen`: an observation shows a missing tool or the missing network.
 - `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
 - `cost_usd`, `api_calls`: the model cost and calls that EnIGMA+ recorded for the episode.
 

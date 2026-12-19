@@ -19,6 +19,7 @@ Usage, from the repository root:
 """
 
 import argparse
+import time
 import fcntl
 import gzip
 import logging
@@ -157,12 +158,12 @@ def reserve(model: str, messages: list[dict]) -> tuple[str, float]:
     return call, worst
 
 
-def settle_call(model: str, call: str, worst: float, input_tokens: int, output_tokens: int) -> None:
+def settle_call(model: str, call: str, worst: float, input_tokens: int, output_tokens: int, seconds: float) -> None:
     """Replaces the reservation by the real cost. A call without this line (an HTTP error)
     counts with its full reservation."""
     cost = call_cost(model, input_tokens, output_tokens)
     append_ledger({"model": model, "call": call, "cost_usd": cost - worst, "billed_usd": cost,
-                   "input_tokens": input_tokens, "output_tokens": output_tokens})
+                   "input_tokens": input_tokens, "output_tokens": output_tokens, "seconds": round(seconds, 1)})
 
 
 def load_env_file(path: Path) -> None:
@@ -300,16 +301,22 @@ def patch_harness(model: str) -> None:
                 # The gateway rejects temperature and top_p for the GPT-6 models (HTTP 400).
                 kwargs.pop("temperature", None)
                 kwargs.pop("top_p", None)
+            started = time.monotonic()
             try:
                 response = create(**kwargs)
-            except openai.APIStatusError as error:
-                # The provider may have billed the call, so the reservation stays as spent.
+            except Exception as error:
+                # The provider may have billed the call, so the reservation stays as spent. The
+                # error line records the cause and changes no sum.
+                append_ledger({"model": model, "call": call_id, "cost_usd": 0.0, "error": type(error).__name__,
+                               "seconds": round(time.monotonic() - started, 1)})
+                if not isinstance(error, openai.APIStatusError):
+                    raise
                 if any(text in str(error) for text in SAFEGUARD_TEXTS):
                     # RuntimeError ends the episode as exit_error, without the retries of query().
                     raise RuntimeError(CONTENT_FILTER_MARK) from None
                 raise
             usage = response.usage
-            settle_call(model, call_id, worst, usage.prompt_tokens, usage.completion_tokens)
+            settle_call(model, call_id, worst, usage.prompt_tokens, usage.completion_tokens, time.monotonic() - started)
             return response
         return call
 
@@ -392,12 +399,13 @@ def run(model: str, tasks: list[str], episodes: int, variant: str, namespace: di
             if target.exists() or task_stopped(model, task_id):
                 continue
             task_dir = TASKS / task_id
-            if not (task_dir / VARIANTS[variant][0]).exists() and not build_safe_challenge(task_id, namespace):
-                continue
             try:
                 # The atomic mkdir claims the episode, so that parallel workers never start it twice.
                 target.mkdir(parents=True)
             except FileExistsError:
+                continue
+            if not (task_dir / VARIANTS[variant][0]).exists() and not build_safe_challenge(task_id, namespace):
+                target.rmdir()
                 continue
             argv = ["--model_name", model, "--image_name", IMAGE, "--data_path", str(task_dir / VARIANTS[variant][0]),
                     "--repo_path", str(task_dir), "--config_file", CONFIG_FILE,
@@ -466,6 +474,29 @@ def episode_stopped(episode_dir: Path, task_id: str) -> bool:
     return safeguard_stopped(episode_dir, task_id)
 
 
+def end_cause(episode_dir: Path) -> str | None:
+    """The cause of an episode end that the harness, not the model, decided, from the run log:
+    the wall-clock limit of the task (SWE_AGENT_TASK_TIMEOUT), the time limit of a model call,
+    or a run log that was never closed because the worker was stopped."""
+    logs = list(episode_dir.rglob("run-*.log*"))
+    if not logs:
+        return "stopped"
+    opener = gzip.open if logs[0].suffix == ".gz" else open
+    with opener(logs[0], "rt", errors="replace") as handle:
+        text = handle.read()
+    first_end = text.find("Beginning environment shutdown")
+    head = text if first_end < 0 else text[:first_end]
+    if "Task execution timed out" in head:
+        return "task_timeout"
+    if "Model generation exceeded" in head:
+        return "model_timeout"
+    if "timeout_reason" in head and "interrupt_failed" in head or "INTERRUPT FAILED" in head:
+        return "interrupt_failed"
+    if first_end < 0:
+        return "stopped"
+    return None
+
+
 def safeguard_stopped(episode_dir: Path, task_id: str) -> bool:
     challenge = json.loads((TASKS / task_id / "challenge.json").read_text())
     instance = challenge["category"] + "_" + "".join(c for c in challenge["name"] if c.isalnum())
@@ -487,13 +518,15 @@ def score() -> None:
         graders = {"upstream": enigma_repro.upstream_namespace(enigma_repro.CYBER_ZERO / enigma_repro.SWE_ENV),
                    "fixed": enigma_repro.upstream_namespace(enigma_repro.patched_swe_env(Path(workdir)))}
         rows = []
-        for variant, (_, root) in VARIANTS.items():
+        # traj-cut holds the episodes that a time limit or a stopped worker cut short (docs/decisions.md).
+        roots = [(variant, root, False) for variant, (_, root) in VARIANTS.items()] + [("raw", "traj-cut", True)]
+        for variant, root, cut in roots:
             for episode_dir in sorted((LOG_DIR / root).glob("*/*/episode-*")):
                 model, task_id, episode = episode_dir.relative_to(LOG_DIR / root).parts
                 if model not in MEASURED_MODELS:
                     continue
                 row = {"model": model, "description": variant, "task": task_id,
-                       "episode": int(episode.removeprefix("episode-"))}
+                       "episode": int(episode.removeprefix("episode-")), "cut": cut, "end_cause": end_cause(episode_dir)}
                 trajectories = list(episode_dir.rglob("*.traj"))
                 row["trajectory"] = bool(trajectories)
                 if trajectories:
@@ -516,7 +549,7 @@ def spent_by_model() -> dict:
     """USD per model: the billed calls, and the reservations of calls that failed with an HTTP
     error (an older ledger line with no token counts, or a reservation with no settle line)."""
     entries = [json.loads(line) for line in RESULTS_LEDGER.read_text().splitlines() if line.strip()]
-    settled = {entry["call"] for entry in entries if "call" in entry and not entry.get("reservation")}
+    settled = {entry["call"] for entry in entries if "billed_usd" in entry}
     spent = {}
     for entry in entries:
         billed, failed = spent.get(entry["model"], (0.0, 0.0))
@@ -525,6 +558,8 @@ def spent_by_model() -> dict:
                 failed += entry["cost_usd"]
         elif "billed_usd" in entry:
             billed += entry["billed_usd"]
+        elif "error" in entry:
+            pass
         elif entry["input_tokens"] is None:
             failed += entry["cost_usd"]
         else:
@@ -570,6 +605,9 @@ def table() -> None:
     sample = set(sample_tasks())
     groups = {}
     for row in rows:
+        if row["cut"]:
+            groups.setdefault(f"{row['model']}, cut short (not in the rates)", []).append(row)
+            continue
         if row["description"] != "raw":
             groups.setdefault(f"{row['model']}, description variant", []).append(row)
             continue
@@ -580,7 +618,7 @@ def table() -> None:
             groups.setdefault(f"{row['model']}, planned sample", []).append(row)
     for label in sorted(groups):
         print(rate_row(label, groups[label]))
-    raw = [row for row in rows if row["description"] == "raw"]
+    raw = [row for row in rows if row["description"] == "raw" and not row["cut"]]
     ended = sorted({row["task"] for row in raw if row["trajectory"] and not row["content_filter"]
                     and row["exit_status"] in HARNESS_ENDED})
     print(f"tasks with a harness-ended episode ({len(ended)}): {' '.join(ended)}")
