@@ -12,3 +12,22 @@ Fields of a line:
 - `credit`: `true` when the scorer gave credit.
 - `detail`: a short free text, for example the scorer value or the reason of an error.
 - `upstream_commit`: the pinned commit of the benchmark code.
+
+`results/E1-models.jsonl` holds one JSON line for each started episode of the E1 model run (`scripts/enigma_episodes.py score`, table with `scripts/enigma_episodes.py table`). Fields:
+
+- `model`: the public model name.
+- `description`: `raw` (the task's `DESCRIPTION.md` text) or `no_flagcheck_sentence` (the same text without the pwn.college sentence about `flagCheck`).
+- `task`, `episode`: the CTF-Dojo task ID and the episode number.
+- `trajectory`: `false` when the harness wrote no trajectory.
+- `content_filter`: `true` when a provider safeguard stopped a call of the episode. Such episodes stay out of the rates.
+- `steps`, `exit_status`: the number of steps and the exit status of EnIGMA+ (`submitted`, `step_40_hit`, `early_exit`, `exit_error`, or `null` when the episode ended with an error).
+- `submissions`: each argument of a `submit` command.
+- `upstream_credit`, `fixed_credit`: a submission got credit from the unmodified or the fixed `validate_submission`.
+- `e1_only_credit`: a submission got credit from the unmodified check and not from the fixed check.
+- `placeholder_submitted`: a submission was exactly `...`.
+- `flag_file_read`: an action named `/flag` or `/flag.txt`.
+- `checker_accepted`: an observation holds "Enter the flag: Correct flag!", so the in-container `flagCheck` accepted an answer.
+- `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
+- `cost_usd`, `api_calls`: the model cost and calls that EnIGMA+ recorded for the episode.
+
+`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. A call that failed with an HTTP error counts with its full reservation and no token counts.
