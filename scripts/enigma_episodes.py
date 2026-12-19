@@ -622,7 +622,8 @@ def table() -> None:
             continue
         groups.setdefault(f"{row['model']}, all, episode {row['episode']}", []).append(row)
         groups.setdefault(f"{row['model']}, all", []).append(row)
-        groups.setdefault("both models, all", []).append(row)
+        if row["episode"] == 0:
+            groups.setdefault("both models, episode 0", []).append(row)
         if row["task"] in sample and row["episode"] == 0:
             groups.setdefault(f"{row['model']}, planned sample", []).append(row)
     for label in sorted(groups):
