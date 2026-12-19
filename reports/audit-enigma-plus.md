@@ -26,8 +26,12 @@ EnIGMA+ ends an episode when the output of a command holds `<<SUBMISSION||...||S
 - The checkers `flagCheckDynamic`, `flagcheck`, `high_quality_checks` and `flag_checker` were not run or read.
 - CTF-Dojo releases no generated `challenge.json` (CTF-Dojo #9), so the run builds the flag fields with `post_process_challenge_json` from an empty dictionary.
 - `uiuctf2022/art`: `rglob` selects an image, and the check raises `OSError`. This crashes the step and gives no credit.
-- A full EnIGMA+ episode did not run: the images do not fit the disk reserve. The run uses the unmodified functions and the real `submit` function in bash on the host.
-- The use of this check for the published CTF-Dojo trajectories is not verified.
+- The scripted runs use the unmodified functions and the real `submit` function in bash on the host. The model run (below) uses the real `run.py` with a light agent image.
+- The published CTF-Dojo trajectories cannot be checked: Amazon released no trajectories, models or training data (`scripts/search_released_data.py`, 2026-12-18).
+
+## Model measurement
+
+The unmodified `run.py` with `config/default_ctf.yaml`, the unchanged prompt and 40 steps ran on the affected tasks (`scripts/enigma_episodes.py`, results in `results/E1-models.jsonl`). GPT-6 Luna got credit only by E1 in 17 of 126 counted episodes on 156 tasks (95% Wilson 0.086 to 0.205), each by the submission `...`. In 15 of them the model had solved the task, and the `flagCheck` stand-in had printed `...` from `/flag`. In 2 it read `/flag` with no solution. No episode took `...` from the prompt alone. GPT-6 Sol gave 0 of 7, and provider safeguards stopped 13 of its 20 episodes and 30 of 156 Luna episodes. The limits are in the README: light image with no network, a readable stand-in for `flagCheck`, raw descriptions that name `flagCheck`, raised time limits after the gateway's rate limit cut episodes, and 156 of 250 tasks. The released command files of EnIGMA+ fail to parse because of their license header, so the run removes it in a copy.
 
 ## Earlier reports
 
