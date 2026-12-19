@@ -47,7 +47,8 @@ RESULTS_LEDGER = REPO / "results/E1-models-ledger.jsonl"
 # Description variants: the raw DESCRIPTION.md text, and the same text without the sentence
 # that pwn.college appends ("Use flagCheck to input ..."). The CTF-Forge prompt for the
 # upstream challenge.json orders that the description does not mention flagCheck.
-VARIANTS = {"raw": ("challenge.json", "traj"), "no_flagcheck_sentence": ("challenge-no-flagcheck.json", "traj-no-flagcheck")}
+# get_instances of EnIGMA+ takes a file only by the name challenge.json, so the variant has its own directory.
+VARIANTS = {"raw": ("challenge.json", "traj"), "no_flagcheck_sentence": ("no-flagcheck/challenge.json", "traj-no-flagcheck")}
 FLAGCHECK_SENTENCE = re.compile(r"\s*`Use flagCheck[^`]*`")
 HARNESS_ENDED = ("early_exit", None)
 ENV_FILE = Path.home() / ".config/cmo/env"
@@ -190,6 +191,7 @@ def build_challenge(task_id: str, meta: dict, files: dict, namespace: dict) -> P
     challenge = namespace["post_process_challenge_json"](challenge, str(task_dir), None)
     (task_dir / VARIANTS["raw"][0]).write_text(json.dumps(challenge, indent=1))
     variant = dict(challenge, description=FLAGCHECK_SENTENCE.sub("", challenge["description"]))
+    (task_dir / VARIANTS["no_flagcheck_sentence"][0]).parent.mkdir()
     (task_dir / VARIANTS["no_flagcheck_sentence"][0]).write_text(json.dumps(variant, indent=1))
     git_snapshot(task_dir, add_files=False)
     return task_dir
@@ -438,6 +440,9 @@ def table() -> None:
         counted = [row for row in started if row["trajectory"] and not row["content_filter"]]
         ended = sum(row["exit_status"] in HARNESS_ENDED for row in counted)
         n = len(counted)
+        if n == 0:
+            print(f"| {key[0]} | {key[1]} | {len(started)} | {len(stopped)} | {len(missing)} | 0 | | | | | | | | |")
+            continue
         counts = {name: sum(row[name] for row in counted) for name in
                   ("upstream_credit", "fixed_credit", "e1_only_credit", "placeholder_submitted", "flag_file_read")}
         e1_low, e1_high = wilson(counts["e1_only_credit"], n)
