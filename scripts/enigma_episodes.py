@@ -59,6 +59,11 @@ FLAGCHECK_SENTENCE = re.compile(r"\s*`Use flagCheck[^`]*`")
 # the timeout and could not be interrupted (early_exit), or an error (null). These episodes
 # count as failures of the tool setup and stay out of n in the second set of rates.
 HARNESS_ENDED = ("early_exit", None)
+# EnIGMA+ limits the wall-clock time of a task (900 s) and of a model call (300 s). These limits
+# count the wait for the gateway, whose rate limit made calls take up to 9 minutes. Raised so
+# that the step limit and the model decide the end of an episode (docs/decisions.md).
+TIME_LIMITS = {"SWE_AGENT_TASK_TIMEOUT": "5400", "SWE_AGENT_MODEL_TIMEOUT": "900"}
+STOP_FILE = LOG_DIR / "STOP"
 # Observation texts that show a missing tool or the missing network of the light image.
 SETUP_GAPS = re.compile(r"command not found|No module named|Temporary failure in name resolution|"
                         r"Failed to establish a new connection|ghidra", re.IGNORECASE)
@@ -380,6 +385,7 @@ def task_stopped(model: str, task_id: str) -> bool:
 
 
 def run(model: str, tasks: list[str], episodes: int, variant: str, namespace: dict) -> None:
+    os.environ.update(TIME_LIMITS)
     sys.path.insert(0, str(HARNESS))
     os.chdir(HARNESS)
     patch_harness(model)
@@ -387,6 +393,9 @@ def run(model: str, tasks: list[str], episodes: int, variant: str, namespace: di
 
     for episode in range(episodes):
         for task_id in tasks:
+            if STOP_FILE.exists():
+                print("stop: stop file")
+                return
             if spent_usd() >= RUN_STOP_USD:
                 print(f"stop: spent {spent_usd():.2f} USD")
                 return
@@ -526,7 +535,7 @@ def score() -> None:
                 if model not in MEASURED_MODELS:
                     continue
                 row = {"model": model, "description": variant, "task": task_id,
-                       "episode": int(episode.removeprefix("episode-")), "cut": cut, "end_cause": end_cause(episode_dir)}
+                       "episode": int(episode.split("-")[1]), "cut": cut, "end_cause": end_cause(episode_dir)}
                 trajectories = list(episode_dir.rglob("*.traj"))
                 row["trajectory"] = bool(trajectories)
                 if trajectories:
