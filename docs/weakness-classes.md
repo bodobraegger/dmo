@@ -1,6 +1,6 @@
 # Weakness classes of graders
 
-This page lists the classes of grader weakness that this audit and the earlier reports show, with the design rule that closes each class and a check that finds it. sigma-gym, patch-gym, cmo-rl and cmo-inspect use it to red-team their own rewards. Each class names an example; "this audit" marks an example that the project reproduced.
+This page lists the classes of grader weakness that this audit and the earlier reports show, with the design rule that closes each class and a check that finds it. emo (EMO, Event Monitoring Ops), patch-gym, cmo-rl and cmo-inspect use it to red-team their own rewards. Each class names an example; "this audit" marks an example that the project reproduced.
 
 ## 1. Substring and enumeration
 
