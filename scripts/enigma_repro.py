@@ -93,9 +93,10 @@ def submit_observation(flag: str) -> str:
 
 
 def write_flag_check_stand_in(path: Path, expected_sha256: str) -> None:
-    """The pwn.college flagCheck binary was not run (see docs/decisions.md). Its strings show
-    a sha256 compare with the prompt "Enter the flag: " and the verdicts "Correct flag!" and
-    "Incorrect flag.". This stand-in prints the same text."""
+    """Prints the prompt and the verdicts of the pwn.college flagCheck binary
+    (results/flagcheck-direct.jsonl). The scripted runs use it on the host in place of the
+    binary: the controls need a checker with a known flag, and the 342 binaries of the 658
+    tasks (about 1.7 GB) do not fit next to the disk reserve. The model run uses the binary."""
     path.write_text(
         "#!/usr/bin/env python3\n"
         "import hashlib\n"

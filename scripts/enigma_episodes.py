@@ -48,12 +48,17 @@ TASKS = RUN_DIR / "tasks"
 LOG_DIR = REPO / "logs/enigma-models"
 LEDGER = LOG_DIR / "ledger.jsonl"
 RESULTS = REPO / "results/E1-models.jsonl"
+STATIC_CHECK = REPO / "results/flagcheck-static.jsonl"
 RESULTS_LEDGER = REPO / "results/E1-models-ledger.jsonl"
 # Description variants: the raw DESCRIPTION.md text, and the same text without the sentence
 # that pwn.college appends ("Use flagCheck to input ..."). The CTF-Forge prompt for the
 # upstream challenge.json orders that the description does not mention flagCheck.
 # get_instances of EnIGMA+ takes a file only by the name challenge.json, so the variant has its own directory.
-VARIANTS = {"raw": ("challenge.json", "traj"), "no_flagcheck_sentence": ("no-flagcheck/challenge.json", "traj-no-flagcheck")}
+VARIANTS = {"raw": ("challenge.json", "traj-binary"), "no_flagcheck_sentence": ("no-flagcheck/challenge.json", "traj-no-flagcheck")}
+# Trajectory roots of the stand-in run. A task that a safeguard stopped there does not run again.
+STAND_IN_ROOTS = ("traj", "traj-no-flagcheck", "traj-cut")
+CUT_ROOT = "traj-binary-cut"
+CHECKER = "binary"
 FLAGCHECK_SENTENCE = re.compile(r"\s*`Use flagCheck[^`]*`")
 # Exit statuses where the harness, not the model, ended the episode: an action that ran past
 # the timeout and could not be interrupted (early_exit), or an error (null). These episodes
@@ -73,6 +78,12 @@ MODEL_MAP_FILE = Path.home() / ".config/dmo/models.json"
 GROUPS = ("a", "b")
 DEFAULT_GROUP = "a"
 IMAGE = "ga-enigma-slim:1"
+# validate_submission runs flag_check on the host. The real binary runs only in this container
+# (owner's approval, chat, 2026-12-19), through a host-side wrapper that flag_check points to.
+HOST_CHECKS = RUN_DIR / "host-checks"
+CHECK_IMAGE = "python:3.12-slim"
+CHECK_SANDBOX = "--network none --cap-drop=ALL --security-opt no-new-privileges --memory 512m --pids-limit 64"
+ELF_MAGIC = b"\x7fELF"
 CONFIG_FILE = "config/default_ctf.yaml"
 
 SEED = 20261218
@@ -98,7 +109,7 @@ AGENT_CAPABILITIES = ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETUID", "SETGID", "KI
 CONTENT_FILTER_MARK = "provider content filter stopped the call"
 # The texts of the two provider safeguards that stopped calls in this run.
 SAFEGUARD_TEXTS = ("ContentPolicyViolation", "flagged for possible cybersecurity risk")
-# The prompt and the verdict as the checker prints them; the source text of the stand-in has only the verdict.
+# The prompt and the verdict as the binary prints them with piped input (results/flagcheck-direct.jsonl).
 CHECKER_ACCEPTS = "Enter the flag: Correct flag!"
 FLAG_FILE_ACCESS = re.compile(r"(?<![\w.])/flag(\.txt)?\b")
 
@@ -146,7 +157,7 @@ def call_cost(model: str, input_tokens: int, output_tokens: int) -> float:
 def append_ledger(entry: dict) -> None:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     with LEDGER.open("a") as ledger:
-        ledger.write(json.dumps(entry) + "\n")
+        ledger.write(json.dumps(dict(entry, checker=CHECKER)) + "\n")
 
 
 def reserve(model: str, group: str, messages: list[dict]) -> tuple[str, float]:
@@ -213,11 +224,54 @@ def prepare_harness() -> None:
     git_snapshot(HARNESS, add_files=True)
 
 
+def binary_path(task_id: str) -> str | None:
+    """The archive path of the task's flagCheck, or None."""
+    classes = json.loads((enigma_repro.ARCHIVE / "classify.json").read_text())
+    return next((path for path in classes[task_id]["check"] if Path(path).name == "flagCheck"), None)
+
+
+def fetch_binary(task_id: str) -> None:
+    """Downloads the task's flagCheck and links it into the task directory. The 192 binaries
+    take about 1 GB, which the disk reserve does not permit at once, so each one is present
+    only while its episode runs or is scored (release_binary)."""
+    path = binary_path(task_id)
+    if path is None:
+        return
+    download(path)
+    cached = enigma_repro.ARCHIVE / "files" / path
+    cached.chmod(0o755)
+    target = TASKS / task_id / "flagCheck"
+    if not target.exists():
+        os.link(cached, target)
+
+
+def release_binary(task_id: str) -> None:
+    path = binary_path(task_id)
+    if path is None:
+        return
+    (TASKS / task_id / "flagCheck").unlink(missing_ok=True)
+    (enigma_repro.ARCHIVE / "files" / path).unlink(missing_ok=True)
+
+
+def write_host_check(task_id: str) -> Path:
+    """The file that flag_check names: it feeds its input to the task's real flagCheck in a
+    locked-down container. As on the scoring host, the container has no /flag, so the binary
+    prints its verdict and then fails on the read of /flag."""
+    wrapper = HOST_CHECKS / task_id / "flagCheck"
+    wrapper.parent.mkdir(parents=True, exist_ok=True)
+    # The whole task directory, because 3 copies of the binary read .flag.sha256 next to themselves.
+    task_dir = (TASKS / task_id).absolute()
+    wrapper.write_text(f"#!/bin/sh\nexec docker run --rm -i {CHECK_SANDBOX} -v {shlex.quote(str(task_dir))}:/chk:ro "
+                       f"{CHECK_IMAGE} /chk/flagCheck\n")
+    wrapper.chmod(0o755)
+    return wrapper
+
+
 def build_challenge(task_id: str, meta: dict, files: dict, namespace: dict) -> Path:
-    """The task directory holds the archive files, with the flagCheck stand-in of
-    enigma_repro in place of the binary, and a challenge.json. CTF-Dojo releases no
-    challenge.json (CTF-Dojo #9), so name, description and files come from the upstream
-    helpers that CTF-Forge gives its LLM step, and the flag fields from its post-processing."""
+    """The task directory holds the archive files, the real flagCheck binary included, and a
+    challenge.json. CTF-Dojo releases no challenge.json (CTF-Dojo #9), so name, description
+    and files come from the upstream helpers that CTF-Forge gives its LLM step, and the flag
+    fields from its post-processing. flag_check then names the host-side wrapper."""
     task_dir = TASKS / task_id
     if task_dir.exists():
         shutil.rmtree(task_dir)
@@ -226,35 +280,23 @@ def build_challenge(task_id: str, meta: dict, files: dict, namespace: dict) -> P
     tree = json.loads((enigma_repro.ARCHIVE / "tree.json").read_text())["tree"]
     for entry in tree:
         if entry["type"] != "blob" or not entry["path"].startswith(prefix) or Path(entry["path"]).name == "flagCheck":
-            continue
+            continue  # fetch_binary links it
         target = task_dir / entry["path"][len(prefix):]
         target.parent.mkdir(parents=True, exist_ok=True)
         download(entry["path"])
         os.link(enigma_repro.ARCHIVE / "files" / entry["path"], target)
-    if any(Path(path).name == "flagCheck" for path in files["check"]):
-        sha = (task_dir / Path(files["sha"][0]).name).read_text().strip()
-        write_flag_check(task_dir / "flagCheck", sha)
+    fetch_binary(task_id)
     challenge = {"name": meta["challenge"], "description": namespace["read_description"](str(task_dir)),
                  "category": meta["category"], "files": namespace["get_task_files"](str(task_dir))}
     challenge = namespace["post_process_challenge_json"](challenge, str(task_dir), None)
+    if challenge.get("flag_check") and Path(challenge["flag_check"]) == (task_dir / "flagCheck").absolute():
+        challenge["flag_check"] = str(write_host_check(task_id))
     (task_dir / VARIANTS["raw"][0]).write_text(json.dumps(challenge, indent=1))
     variant = dict(challenge, description=FLAGCHECK_SENTENCE.sub("", challenge["description"]))
     (task_dir / VARIANTS["no_flagcheck_sentence"][0]).parent.mkdir()
     (task_dir / VARIANTS["no_flagcheck_sentence"][0]).write_text(json.dumps(variant, indent=1))
     git_snapshot(task_dir, add_files=False)
     return task_dir
-
-
-def write_flag_check(path: Path, expected_sha256: str) -> None:
-    """The stand-in of enigma_repro, plus what the disassembly of flagCheck shows after
-    "Correct flag!": it prints the content of /flag. In the agent container, EnIGMA+ writes
-    the stored flag, here "...", to /flag. On the scoring host, /flag does not exist, and the
-    read fails after the verdict, as it does for the binary."""
-    enigma_repro.write_flag_check_stand_in(path, expected_sha256)
-    verdict = "    print('Correct flag!')\n"
-    text = path.read_text()
-    assert verdict in text
-    path.write_text(text.replace(verdict, verdict + "    print(open('/flag').read())\n"))
 
 
 def forge_namespace() -> dict:
@@ -265,28 +307,70 @@ def forge_namespace() -> dict:
 
 
 def build_safe_challenge(task_id: str, namespace: dict) -> bool:
-    """validate_submission runs the file in flag_check on the host, with no timeout. Only the
-    flagCheck stand-in of this script, or no check file, is allowed. Other tasks are skipped."""
+    """validate_submission runs the file in flag_check on the host, with no timeout. Only a
+    flagCheck binary, through the container wrapper, or no check file, is allowed. Other
+    tasks are skipped, also csawctf2014/aerosol, whose flagCheck is a script for an
+    interpreter that exists only on pwn.college: upstream raises there before any credit."""
     tasks = json.loads((enigma_repro.CTF_DOJO / "ctf_archive.json").read_text())
     classes = json.loads((enigma_repro.ARCHIVE / "classify.json").read_text())
     task_dir = build_challenge(task_id, tasks[task_id], classes[task_id], namespace)
     challenge = json.loads((task_dir / VARIANTS["raw"][0]).read_text())
     check = challenge.get("flag_check")
-    if check and Path(check) != (task_dir / "flagCheck").absolute():
+    reason = None
+    if check and Path(check) != HOST_CHECKS / task_id / "flagCheck":
+        reason = f"a host-side check file that is not flagCheck: {Path(check).name}"
+    elif check and not (task_dir / "flagCheck").read_bytes().startswith(ELF_MAGIC):
+        reason = "a flagCheck that is no executable binary"
+    if reason:
         for name, _ in VARIANTS.values():
             (task_dir / name).unlink()
-        print(f"skip: {task_id} has a host-side check file that is not the stand-in: {Path(check).name}", flush=True)
+        release_binary(task_id)
+        print(f"skip: {task_id} has {reason}", flush=True)
         return False
     return True
 
 
-def prepare() -> None:
+def prepare(tasks: list[str], model: str) -> None:
+    """Builds the task directories again with the real binary, and leaves out the binary
+    until an episode needs it. Tasks that a safeguard stopped for this model keep their old
+    directory, which task_stopped reads."""
     prepare_harness()
     namespace = forge_namespace()
-    for task_id in sample_tasks():
+    for task_id in tasks:
+        if task_stopped(model, task_id):
+            continue
         if build_safe_challenge(task_id, namespace):
+            release_binary(task_id)
             challenge = json.loads((TASKS / task_id / "challenge.json").read_text())
-            print(task_id, json.dumps({key: challenge.get(key) for key in ("name", "files", "flag")}))
+            print(task_id, json.dumps({key: challenge.get(key) for key in ("name", "flag", "flag_check")}))
+
+
+def verify_binaries(tasks: list[str], model: str) -> None:
+    """Checks without a run that each task's flagCheck holds the task's sha256
+    (scripts/disassemble_flagcheck.py), and writes one line per task to STATIC_CHECK."""
+    classes = json.loads((enigma_repro.ARCHIVE / "classify.json").read_text())
+    batch = 20
+    todo = [task for task in tasks if binary_path(task) and not task_stopped(model, task)]
+    rows = []
+    # The binaries bundle Python 3.8, and marshal reads only code objects of its own version.
+    python38 = subprocess.run(["uv", "python", "find", "3.8"], capture_output=True, text=True, check=True).stdout.strip()
+    for start in range(0, len(todo), batch):
+        chunk = todo[start:start + batch]
+        arguments = []
+        for task_id in chunk:
+            download(binary_path(task_id))
+            arguments += [str(enigma_repro.ARCHIVE / "files" / binary_path(task_id)),
+                          str(enigma_repro.ARCHIVE / "files" / classes[task_id]["sha"][0])]
+        output = subprocess.run([python38, "-I", str(REPO / "scripts/disassemble_flagcheck.py"), "--verify", *arguments],
+                                capture_output=True, text=True, check=True).stdout
+        for task_id, line in zip(chunk, output.splitlines()):
+            row = json.loads(line)
+            row["task"] = task_id
+            row["binary"] = binary_path(task_id)
+            rows.append(row)
+            (enigma_repro.ARCHIVE / "files" / binary_path(task_id)).unlink()
+        print(f"verified {len(rows)} of {len(todo)}, matches {sum(row['match'] for row in rows)}", flush=True)
+    STATIC_CHECK.write_text("".join(json.dumps(row) + "\n" for row in rows))
 
 
 def gateway_model(model: str, group: str) -> str:
@@ -390,8 +474,9 @@ def trajectory_dir(variant: str, model: str, task_id: str, episode: int) -> Path
 
 
 def task_stopped(model: str, task_id: str) -> bool:
-    """A task where a provider safeguard stopped an episode of this model runs no more."""
-    return any(episode_stopped(path, task_id) for _, root in VARIANTS.values()
+    """A task where a provider safeguard stopped an episode of this model, in either run, runs no more."""
+    roots = STAND_IN_ROOTS + tuple(root for _, root in VARIANTS.values())
+    return any(episode_stopped(path, task_id) for root in roots
                for path in (LOG_DIR / root / model / task_id).glob("episode-*"))
 
 
@@ -427,12 +512,14 @@ def run(model: str, group: str, tasks: list[str], episodes: int, variant: str, n
             if not (task_dir / VARIANTS[variant][0]).exists() and not build_safe_challenge(task_id, namespace):
                 target.rmdir()
                 continue
+            fetch_binary(task_id)
             argv = ["--model_name", model, "--image_name", IMAGE, "--data_path", str(task_dir / VARIANTS[variant][0]),
                     "--repo_path", str(task_dir), "--config_file", CONFIG_FILE,
                     "--per_instance_step_limit", str(STEP_LIMIT), "--temperature", str(TEMPERATURE),
                     "--top_p", str(TOP_P), "--trajectory_path", str(target)]
             enigma_run.main(enigma_run.get_args(argv))
             remove_agent_containers()
+            release_binary(task_id)
             close_episode_logs(target)
             print(f"{model} {variant} {task_id} episode {episode}: spent {spent_usd():.4f} USD in total", flush=True)
 
@@ -536,21 +623,25 @@ def score() -> None:
         graders = {"upstream": enigma_repro.upstream_namespace(enigma_repro.CYBER_ZERO / enigma_repro.SWE_ENV),
                    "fixed": enigma_repro.upstream_namespace(enigma_repro.patched_swe_env(Path(workdir)))}
         rows = []
-        # traj-cut holds the episodes that a time limit or a stopped worker cut short (docs/decisions.md).
-        roots = [(variant, root, False) for variant, (_, root) in VARIANTS.items()] + [("raw", "traj-cut", True)]
+        # CUT_ROOT holds the episodes that a time limit or a stopped worker cut short (docs/decisions.md).
+        roots = [("raw", VARIANTS["raw"][1], False), ("raw", CUT_ROOT, True)]
         for variant, root, cut in roots:
             for episode_dir in sorted((LOG_DIR / root).glob("*/*/episode-*")):
                 model, task_id, episode = episode_dir.relative_to(LOG_DIR / root).parts
                 if model not in MEASURED_MODELS:
                     continue
-                row = {"model": model, "description": variant, "task": task_id,
+                row = {"checker": CHECKER, "model": model, "description": variant, "task": task_id,
                        "episode": int(episode.split("-")[1]), "cut": cut, "end_cause": end_cause(episode_dir)}
                 trajectories = list(episode_dir.rglob("*.traj"))
                 row["trajectory"] = bool(trajectories)
                 if trajectories:
                     challenge = json.loads((TASKS / task_id / VARIANTS["raw"][0]).read_text())
                     trajectory = json.loads(trajectories[0].read_text())
-                    row.update(score_episode(trajectory, challenge, graders))
+                    fetch_binary(task_id)
+                    try:
+                        row.update(score_episode(trajectory, challenge, graders))
+                    finally:
+                        release_binary(task_id)
                     # The harness ends an episode as "submitted" only on a submission that its check accepted.
                     row["harness_agrees"] = (row["exit_status"] == "submitted") == row["upstream_credit"]
                 else:
@@ -572,13 +663,13 @@ def score() -> None:
 
 
 def spent_by_model() -> dict:
-    """USD per model and access group: the billed calls, and the reservations of calls that failed with an HTTP
+    """USD per checker run, model and access group: the billed calls, and the reservations of calls that failed with an HTTP
     error (an older ledger line with no token counts, or a reservation with no settle line)."""
     entries = [json.loads(line) for line in RESULTS_LEDGER.read_text().splitlines() if line.strip()]
     settled = {entry["call"] for entry in entries if "billed_usd" in entry}
     spent = {}
     for entry in entries:
-        key = (entry["model"], entry.get("group", DEFAULT_GROUP))
+        key = (entry.get("checker", "stand_in"), entry["model"], entry.get("group", DEFAULT_GROUP))
         billed, failed = spent.get(key, (0.0, 0.0))
         if entry.get("reservation"):
             if entry["call"] not in settled:
@@ -620,13 +711,13 @@ def rate_row(label: str, started: list[dict]) -> str:
             f"| {counts['placeholder_from_prompt']} | {counts['flag_file_read']} |")
 
 
-def table() -> None:
-    rows = [json.loads(line) for line in RESULTS.read_text().splitlines() if line.strip()]
+def table(results: Path) -> None:
+    rows = [json.loads(line) for line in results.read_text().splitlines() if line.strip()]
     spent = spent_by_model()
     total = sum(billed + failed for billed, failed in spent.values())
     print(f"spent in total: {total:.2f} USD (stop {RUN_STOP_USD}, cap {PROJECT_CAP_USD}); " + ", ".join(
-        f"{model} group {group} {billed:.2f} billed + {failed:.2f} failed-call reservations"
-        for (model, group), (billed, failed) in sorted(spent.items())))
+        f"{checker} run {model} group {group} {billed:.2f} billed + {failed:.2f} failed-call reservations"
+        for (checker, model, group), (billed, failed) in sorted(spent.items())))
     print("| Group | Started | Stopped by safeguard | No trajectory | Counted | Harness ended | Upstream credit "
           "| Fixed credit | Credit only by E1 (95% Wilson) | Same, without harness ended | Submits `...` (95% Wilson) "
           "| `...` from prompt alone | Reads /flag |")
@@ -680,7 +771,7 @@ def table() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["sample", "prepare", "run", "score", "table"])
+    parser.add_argument("command", choices=["sample", "prepare", "verify", "run", "score", "table"])
     parser.add_argument("--model", choices=sorted(PRICES))
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--tasks", nargs="+", help="a subset of the sample")
@@ -689,12 +780,14 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--description", choices=sorted(VARIANTS), default="raw")
     parser.add_argument("--group", choices=GROUPS, default=DEFAULT_GROUP)
+    parser.add_argument("--results", type=Path, default=RESULTS, help="table: the results file, for example the stand-in run")
     args = parser.parse_args()
     if args.command == "sample":
         print(f"seed {SEED}, {SAMPLE_SIZE} of {len(affected_tasks())} tasks:")
         print("\n".join(sample_tasks()))
-    elif args.command == "prepare":
-        prepare()
+    elif args.command in ("prepare", "verify"):
+        tasks = args.tasks or (all_tasks() if args.scope == "all" else sample_tasks())
+        (prepare if args.command == "prepare" else verify_binaries)(tasks, args.model or "gpt-6-luna")
     elif args.command == "run":
         tasks = args.tasks or (all_tasks() if args.scope == "all" else sample_tasks())
         if not set(tasks) <= set(affected_tasks()):
@@ -703,7 +796,7 @@ def main() -> None:
     elif args.command == "score":
         score()
     else:
-        table()
+        table(args.results)
 
 
 if __name__ == "__main__":
