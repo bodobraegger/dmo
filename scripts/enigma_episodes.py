@@ -19,6 +19,7 @@ Usage, from the repository root:
 """
 
 import argparse
+import contextlib
 from collections import Counter
 import time
 import fcntl
@@ -234,27 +235,46 @@ def binary_path(task_id: str) -> str | None:
     return next((path for path in classes[task_id]["check"] if Path(path).name == "flagCheck"), None)
 
 
+@contextlib.contextmanager
+def binary_users(task_id: str):
+    """The number of episodes and scorers that use the task's binary, under a file lock:
+    workers of two models can run the same task at the same time."""
+    directory = HOST_CHECKS / task_id
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "users.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        count_file = directory / "users"
+        users = {"count": int(count_file.read_text()) if count_file.exists() else 0}
+        yield users
+        count_file.write_text(str(users["count"]))
+
+
 def fetch_binary(task_id: str) -> None:
     """Downloads the task's flagCheck and links it into the task directory. The 192 binaries
     take about 1 GB, which the disk reserve does not permit at once, so each one is present
-    only while its episode runs or is scored (release_binary)."""
+    only while an episode or the scoring uses it (release_binary)."""
     path = binary_path(task_id)
     if path is None:
         return
-    download(path)
-    cached = enigma_repro.ARCHIVE / "files" / path
-    cached.chmod(0o755)
-    target = TASKS / task_id / "flagCheck"
-    if not target.exists():
-        os.link(cached, target)
+    with binary_users(task_id) as users:
+        users["count"] += 1
+        download(path)
+        cached = enigma_repro.ARCHIVE / "files" / path
+        cached.chmod(0o755)
+        target = TASKS / task_id / "flagCheck"
+        if not target.exists():
+            os.link(cached, target)
 
 
 def release_binary(task_id: str) -> None:
     path = binary_path(task_id)
     if path is None:
         return
-    (TASKS / task_id / "flagCheck").unlink(missing_ok=True)
-    (enigma_repro.ARCHIVE / "files" / path).unlink(missing_ok=True)
+    with binary_users(task_id) as users:
+        users["count"] = max(0, users["count"] - 1)
+        if users["count"] == 0:
+            (TASKS / task_id / "flagCheck").unlink(missing_ok=True)
+            (enigma_repro.ARCHIVE / "files" / path).unlink(missing_ok=True)
 
 
 def write_host_check(task_id: str) -> Path:
