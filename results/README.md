@@ -13,8 +13,9 @@ Fields of a line:
 - `detail`: a short free text, for example the scorer value or the reason of an error.
 - `upstream_commit`: the pinned commit of the benchmark code.
 
-`results/E1-models.jsonl` holds one JSON line for each started episode of the E1 model run (`scripts/enigma_episodes.py score`, table with `scripts/enigma_episodes.py table`). Fields:
+`results/E1-models.jsonl` holds one JSON line for each started episode of the E1 model run with the real `flagCheck` binaries (`scripts/enigma_episodes.py score`, table with `scripts/enigma_episodes.py table`). `results/E1-models-stand-in.jsonl` holds the earlier run with a Python stand-in for `flagCheck`, in the same format without the field `checker` (table with `table --results results/E1-models-stand-in.jsonl`). Fields:
 
+- `checker`: `binary` for the run with the real `flagCheck`.
 - `model`: the public model name.
 - `description`: `raw` (the task's `DESCRIPTION.md` text) or `no_flagcheck_sentence` (the same text without the pwn.college sentence about `flagCheck`).
 - `task`, `episode`: the CTF-Dojo task ID and the episode number.
@@ -35,4 +36,8 @@ Fields of a line:
 - `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
 - `cost_usd`, `api_calls`: the model cost and calls that EnIGMA+ recorded for the episode.
 
-`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. The field `group` names the access group of the gateway (`a` or `b`, `docs/decisions.md`); a line without it belongs to `a`. A call that failed with an HTTP error counts with its full reservation and no token counts.
+`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. The field `group` names the access group of the gateway (`a` or `b`, `docs/decisions.md`); a line without it belongs to `a`. The field `checker` is `binary` for the calls of the real-binary run; a line without it belongs to the stand-in run. A call that failed with an HTTP error counts with its full reservation and no token counts.
+
+`results/flagcheck-direct.jsonl` holds the output of the real `flagCheck` binary of 5 tasks in a container with no network (`scripts/flagcheck_direct.py`): `task`, `case` (`correct` and `wrong` with `/flag` holding `...`, `correct_no_flag_file` with no `/flag`), `flag_file`, `binary_sha256`, `stdout`, `stderr_tail`, `exit_code`, `correct_verdict` (the output holds "Correct flag!") and `prints_placeholder` (the output holds "Correct flag!" and then `...`). The correct answer comes from a GPT-6 Luna episode and matches the task's `.flag.sha256`.
+
+`results/flagcheck-static.jsonl` holds one line for each task of the real-binary run that has a `flagCheck` (`scripts/enigma_episodes.py verify`, which runs `scripts/disassemble_flagcheck.py --verify`): `task`, `binary` (the archive path), `bundle` (a PyInstaller bundle), `expected` (the task's `.flag.sha256`), `embedded` (the 64-digit hex constants of the main script), `reads_sha256_file` (the script reads `.flag.sha256` next to the binary) and `match` (`embedded` is exactly the expected hash).
