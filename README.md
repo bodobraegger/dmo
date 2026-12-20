@@ -1,6 +1,6 @@
 # DMO, Defective Marking Ops
 
-![DMO, a robot of the MO series in Adventure Time](https://static.wikia.nocookie.net/adventuretimewithfinnandjake/images/6/6b/DMO_fullbody.png)
+![DMO, a robot of the MO series in Adventure Time](docs/dmo.png)
 
 DMO checks the graders of public CTF environments for LLM agents. It looks for ways to get credit without solving the task, confirms each one with a scripted policy in the benchmark's own scoring code, writes a fix and measures its effect. One confirmed weakness has no earlier report (E1). With the CTF-Dojo tasks, the flag check of EnIGMA+ (Cyber-Zero) accepts the placeholder `...` on 250 of 658 tasks. The system prompt shows this placeholder as the flag format. In the same function, the flag checker fails open (E2), but no task was found where this alone changes the result. The two findings in inspect_evals (I1, C1) are of a known class: substring scoring, as in inspect_evals #2331. A third inspect_evals candidate (C2) is a limit that the benchmark documents, and inspect_evals PR #3022 already reports a fourth (G1).
 
