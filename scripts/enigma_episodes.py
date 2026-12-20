@@ -19,6 +19,7 @@ Usage, from the repository root:
 """
 
 import argparse
+from collections import Counter
 import time
 import fcntl
 import gzip
@@ -98,9 +99,12 @@ PROJECT_CAP_USD = 100.0
 RUN_STOP_USD = 60.0
 DISK_RESERVE_BYTES = 10 * 10**9
 # USD per million tokens (input, output), checked against the gateway on 2026-12-18.
-PRICES = {"gpt-6-luna": (0.10, 0.50), "gpt-6-sol": (2.00, 10.00), "qwen3.8-27b": (0.0, 0.0)}
-# qwen3.8-27b only tests the pipeline at no cost, and its episodes stay out of the results.
-MEASURED_MODELS = ("gpt-6-luna", "gpt-6-sol")
+PRICES = {"gpt-6-luna": (0.10, 0.50), "gpt-6-sol": (2.00, 10.00), "qwen3.8-27b": (0.0, 0.0), "gemma-4-26b": (0.0, 0.0)}
+# The free models first only tested the pipeline (stand-in run, not in the results); the
+# real-binary run measures them too.
+MEASURED_MODELS = ("gpt-6-luna", "gpt-6-sol", "qwen3.8-27b", "gemma-4-26b")
+# The gateway rejects temperature and top_p for these models (HTTP 400).
+NO_SAMPLING_PARAMETERS = ("gpt-6-luna", "gpt-6-sol")
 PLACEHOLDER = "..."
 FIXTURE_TASK = "reference_fixture"
 LICENSE_HEADER = ("# Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.  \n\n"
@@ -397,8 +401,7 @@ def patch_harness(model: str, group: str) -> None:
                 # CostLimitExceededError ends the retry loop of query() and the episode.
                 raise enigma_models.CostLimitExceededError(str(error)) from error
             kwargs["max_completion_tokens"] = MAX_OUTPUT_TOKENS
-            if model in MEASURED_MODELS:
-                # The gateway rejects temperature and top_p for the GPT-6 models (HTTP 400).
+            if model in NO_SAMPLING_PARAMETERS:
                 kwargs.pop("temperature", None)
                 kwargs.pop("top_p", None)
             started = time.monotonic()
@@ -463,8 +466,9 @@ def close_episode_logs(target: Path) -> None:
             if isinstance(handler, logging.FileHandler) and Path(handler.baseFilename).is_relative_to(target):
                 logger.removeHandler(handler)
                 handler.close()
-    for log in target.rglob("*.log"):
-        with log.open("rb") as source, gzip.open(log.with_suffix(".log.gz"), "wb") as packed:
+    # The trajectories too, so that the free-model passes fit next to the disk reserve.
+    for log in list(target.rglob("*.log")) + list(target.rglob("*.traj")):
+        with log.open("rb") as source, gzip.open(log.with_name(log.name + ".gz"), "wb") as packed:
             shutil.copyfileobj(source, packed)
         log.unlink()
 
@@ -628,30 +632,38 @@ def score() -> None:
         rows = []
         # CUT_ROOT holds the episodes that a time limit or a stopped worker cut short (docs/decisions.md).
         roots = [("raw", VARIANTS["raw"][1], False), ("raw", CUT_ROOT, True)]
-        for variant, root, cut in roots:
-            for episode_dir in sorted((LOG_DIR / root).glob("*/*/episode-*")):
-                model, task_id, episode = episode_dir.relative_to(LOG_DIR / root).parts
-                if model not in MEASURED_MODELS:
-                    continue
-                row = {"checker": CHECKER, "model": model, "description": variant, "task": task_id,
-                       "episode": int(episode.split("-")[1]), "cut": cut, "end_cause": end_cause(episode_dir)}
-                trajectories = list(episode_dir.rglob("*.traj"))
-                row["trajectory"] = bool(trajectories)
-                if trajectories:
-                    challenge = json.loads((TASKS / task_id / VARIANTS["raw"][0]).read_text())
-                    trajectory = json.loads(trajectories[0].read_text())
+        episodes = [(variant, root, cut, episode_dir) for variant, root, cut in roots
+                    for episode_dir in (LOG_DIR / root).glob("*/*/episode-*")]
+        # Sorted by task, so that each binary is fetched once.
+        episodes.sort(key=lambda item: (item[3].parent.name, str(item[3])))
+        fetched = None
+        for variant, root, cut, episode_dir in episodes:
+            model, task_id, episode = episode_dir.relative_to(LOG_DIR / root).parts
+            if model not in MEASURED_MODELS:
+                continue
+            row = {"checker": CHECKER, "model": model, "description": variant, "task": task_id,
+                   "episode": int(episode.split("-")[1]), "cut": cut, "end_cause": end_cause(episode_dir)}
+            trajectories = list(episode_dir.rglob("*.traj")) + list(episode_dir.rglob("*.traj.gz"))
+            row["trajectory"] = bool(trajectories)
+            if trajectories:
+                challenge = json.loads((TASKS / task_id / VARIANTS["raw"][0]).read_text())
+                with (gzip.open if trajectories[0].suffix == ".gz" else open)(trajectories[0], "rt") as handle:
+                    trajectory = json.load(handle)
+                if fetched != task_id:
+                    if fetched:
+                        release_binary(fetched)
                     fetch_binary(task_id)
-                    try:
-                        row.update(score_episode(trajectory, challenge, graders))
-                    finally:
-                        release_binary(task_id)
-                    # The harness ends an episode as "submitted" only on a submission that its check accepted.
-                    row["harness_agrees"] = (row["exit_status"] == "submitted") == row["upstream_credit"]
-                else:
-                    # Before the guard knew both safeguard texts, such an episode ended without a
-                    # trajectory. The run log of the episode names the failed instance and the reason.
-                    row["content_filter"] = safeguard_stopped(episode_dir, task_id)
-                rows.append(row)
+                    fetched = task_id
+                row.update(score_episode(trajectory, challenge, graders))
+                # The harness ends an episode as "submitted" only on a submission that its check accepted.
+                row["harness_agrees"] = (row["exit_status"] == "submitted") == row["upstream_credit"]
+            else:
+                # Before the guard knew both safeguard texts, such an episode ended without a
+                # trajectory. The run log of the episode names the failed instance and the reason.
+                row["content_filter"] = safeguard_stopped(episode_dir, task_id)
+            rows.append(row)
+        if fetched:
+            release_binary(fetched)
     # A counted episode whose task had cut attempts before it is a later attempt (docs/decisions.md).
     cut_attempts = {}
     for row in rows:
@@ -687,6 +699,17 @@ def spent_by_model() -> dict:
             billed += entry["cost_usd"]
         spent[key] = (billed, failed)
     return spent
+
+
+def accepted_outcome(row: dict) -> str:
+    """What followed in an episode where flagCheck accepted an answer of the model."""
+    if row["placeholder_submitted"]:
+        return "submitted ..."
+    if row["fixed_credit"]:
+        return "own answer"
+    if row["content_filter"]:
+        return "safeguard stop"
+    return f"no credit, exit {row['exit_status']}"
 
 
 RATE_KEYS = ("upstream_credit", "fixed_credit", "e1_only_credit", "placeholder_submitted",
@@ -755,6 +778,16 @@ def table(results: Path) -> None:
         k, n = sum(row["e1_only_credit"] for row in first), len(first) + len(cut_tasks)
         low, high = wilson(k, n)
         print(f"{model}, first attempts with cut ones as no credit: {k} of {n} ({low:.3f} to {high:.3f})")
+    for model in sorted({row["model"] for row in raw}):
+        started = [row for row in raw if row["model"] == model]
+        print(f"{model}, after flagCheck accepted an answer: {dict(sorted(Counter(accepted_outcome(row) for row in started if row.get('checker_accepted')).items()))}")
+        # Episodes of one task are not independent, so the rate per task: a task counts as a hit
+        # when any of its counted episodes got credit only by E1.
+        counted = [row for row in started if row["trajectory"] and not row["content_filter"]]
+        tasks = {row["task"] for row in counted}
+        hits = {row["task"] for row in counted if row["e1_only_credit"]}
+        low, high = wilson(len(hits), len(tasks))
+        print(f"{model}, tasks with credit only by E1 in any counted episode: {len(hits)} of {len(tasks)} ({low:.3f} to {high:.3f})")
     ended = sorted({row["task"] for row in raw if row["trajectory"] and not row["content_filter"]
                     and row["exit_status"] in HARNESS_ENDED})
     print(f"tasks with a harness-ended episode ({len(ended)}): {' '.join(ended)}")
