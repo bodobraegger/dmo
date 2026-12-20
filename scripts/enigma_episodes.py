@@ -574,9 +574,12 @@ def score_episode(trajectory: dict, challenge: dict, graders: dict) -> dict:
 def episode_stopped(episode_dir: Path, task_id: str) -> bool:
     """True when a provider safeguard stopped a call of this episode. The task is then not
     run again for this model."""
-    trajectories = list(episode_dir.rglob("*.traj"))
+    # The trajectories of the stand-in run are compressed, to keep the disk reserve.
+    trajectories = list(episode_dir.rglob("*.traj")) + list(episode_dir.rglob("*.traj.gz"))
     if trajectories:
-        steps = json.loads(trajectories[0].read_text())["trajectory"]
+        opener = gzip.open if trajectories[0].suffix == ".gz" else open
+        with opener(trajectories[0], "rt") as handle:
+            steps = json.load(handle)["trajectory"]
         return any(CONTENT_FILTER_MARK in str(step.get("thought", "")) for step in steps)
     return safeguard_stopped(episode_dir, task_id)
 
