@@ -201,3 +201,7 @@ Tables: `python -I scripts/tables.py`. Tests: `.venv/bin/python -m pytest -q tes
 - The I1 count of small-space tasks depends on a rule of this audit (`docs/i1-answer-spaces.md`), including a size bound of 64 KiB that the scorer does not have.
 - The link from E1 to the published CTF-Dojo training data cannot be checked, because Amazon released no trajectories.
 - B1, N1 and N2 were not run.
+
+## License
+
+MIT, see `LICENSE`. The exception is `patches/cyber-zero-validate-submission.patch`: it modifies code of [Cyber-Zero](https://github.com/amazon-science/Cyber-Zero), so it is under CC BY-NC 4.0, as Cyber-Zero is.
