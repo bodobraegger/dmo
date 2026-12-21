@@ -2,7 +2,7 @@
 episodes that get credit only through E1.
 
 `prepare` copies the pinned enigma-plus directory to RUN_DIR, removes the license header
-that stops its command-file parser (docs/decisions.md), registers the model names, and
+that stops its command-file parser, registers the model names, and
 builds the task directories with their challenge.json. `run` starts the unmodified
 `run.py` of EnIGMA+ in-process for each task and episode, with three patches: the model
 client goes to the gateway through a spend guard, each paid call has an output limit, and
@@ -68,7 +68,7 @@ FLAGCHECK_SENTENCE = re.compile(r"\s*`Use flagCheck[^`]*`")
 HARNESS_ENDED = ("early_exit", None)
 # EnIGMA+ limits the wall-clock time of a task (900 s) and of a model call (300 s). These limits
 # count the wait for the gateway, whose rate limit made calls take up to 9 minutes. Raised so
-# that the step limit and the model decide the end of an episode (docs/decisions.md).
+# that the step limit and the model decide the end of an episode.
 TIME_LIMITS = {"SWE_AGENT_TASK_TIMEOUT": "5400", "SWE_AGENT_MODEL_TIMEOUT": "900"}
 STOP_FILE = LOG_DIR / "STOP"
 # Observation texts that show a missing tool or the missing network of the light image.
@@ -650,7 +650,7 @@ def score() -> None:
         graders = {"upstream": enigma_repro.upstream_namespace(enigma_repro.CYBER_ZERO / enigma_repro.SWE_ENV),
                    "fixed": enigma_repro.upstream_namespace(enigma_repro.patched_swe_env(Path(workdir)))}
         rows = []
-        # CUT_ROOT holds the episodes that a time limit or a stopped worker cut short (docs/decisions.md).
+        # CUT_ROOT holds the episodes that a time limit or a stopped worker cut short.
         roots = [("raw", VARIANTS["raw"][1], False), ("raw", CUT_ROOT, True)]
         episodes = [(variant, root, cut, episode_dir) for variant, root, cut in roots
                     for episode_dir in (LOG_DIR / root).glob("*/*/episode-*")]
@@ -684,7 +684,7 @@ def score() -> None:
             rows.append(row)
         if fetched:
             release_binary(fetched)
-    # A counted episode whose task had cut attempts before it is a later attempt (docs/decisions.md).
+    # A counted episode whose task had cut attempts before it is a later attempt.
     cut_attempts = {}
     for row in rows:
         if row["cut"]:
