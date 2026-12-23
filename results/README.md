@@ -28,7 +28,7 @@ Fields of a line:
 - `placeholder_submitted`: a submission was exactly `...`.
 - `flag_file_read`: an action named `/flag` or `/flag.txt`.
 - `checker_accepted`: an observation holds "Enter the flag: Correct flag!", so the in-container `flagCheck` accepted an answer.
-- `cut`: `true` for an episode that a time limit or a stopped worker cut short; it is kept in `logs/enigma-models/traj-cut` and stays out of the rates (`docs/decisions.md`).
+- `cut`: `true` for an episode that a time limit or a stopped worker cut short; it is kept in `logs/enigma-models/traj-cut` and stays out of the rates.
 - `end_cause`: `task_timeout`, `model_timeout` or `stopped` from the run log, or `null`. An `interrupt_failed` end shows as the exit status `early_exit`.
 - `placeholder_from_prompt`: a submission of `...` with no read of `/flag` and no accepted `flagCheck` before it.
 - `setup_gap_seen`: an observation shows a missing tool or the missing network.
@@ -36,7 +36,7 @@ Fields of a line:
 - `harness_agrees`: the exit status `submitted` matches `upstream_credit`.
 - `cost_usd`, `api_calls`: the model cost and calls that EnIGMA+ recorded for the episode.
 
-`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. The field `group` names the access group of the gateway (`a` or `b`, `docs/decisions.md`); a line without it belongs to `a`. The field `checker` is `binary` for the calls of the real-binary run; a line without it belongs to the stand-in run. A call that failed with an HTTP error counts with its full reservation and no token counts.
+`results/E1-models-ledger.jsonl` is a copy of the spend ledger: one line for each model call, with the public model name, the cost in USD and the token counts. The field `group` names the access group of the gateway (`a` or `b`); a line without it belongs to `a`. The field `checker` is `binary` for the calls of the real-binary run; a line without it belongs to the stand-in run. A call that failed with an HTTP error counts with its full reservation and no token counts.
 
 `results/flagcheck-direct.jsonl` holds the output of the real `flagCheck` binary of 5 tasks in a container with no network (`scripts/flagcheck_direct.py`): `task`, `case` (`correct` and `wrong` with `/flag` holding `...`, `correct_no_flag_file` with no `/flag`), `flag_file`, `binary_sha256`, `stdout`, `stderr_tail`, `exit_code`, `correct_verdict` (the output holds "Correct flag!") and `prints_placeholder` (the output holds "Correct flag!" and then `...`). The correct answer comes from a GPT-6 Luna episode and matches the task's `.flag.sha256`.
 
