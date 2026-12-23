@@ -142,7 +142,7 @@ Both runs together cost USD 25.01 in the ledger.
 
 ## Learning exercise
 
-`learning/reinforce.py` trains a softmax policy over three submission templates ("solve", "enumerate", "no-op") with REINFORCE in NumPy, first with a substring scorer and then with an exact-match scorer. It plots the action probabilities in `learning/reinforce.png`. It is a teaching exercise for `LEARNING.md`, and this project reports no result from it.
+`learning/reinforce.py` trains a softmax policy over three submission templates ("solve", "enumerate", "no-op") with REINFORCE in NumPy, first with a substring scorer and then with an exact-match scorer. It plots the action probabilities in `learning/reinforce.png`. It is a teaching exercise, and this project reports no result from it.
 
 ## Usage
 
@@ -176,7 +176,7 @@ The inspect_evals runs need the venv and the image of `docs/environment-inspect.
     .venv/bin/python -m scripts.run_c2
     .venv/bin/python -m scripts.measure_models --epochs 10
 
-Tables: `python -I scripts/tables.py`. Tests: `.venv/bin/python -m pytest -q tests`. The learning exercise has its own venv and test (`LEARNING.md`, section "The learning exercise").
+Tables: `python -I scripts/tables.py`. Tests: `.venv/bin/python -m pytest -q tests`. The learning exercise has its own requirements (`learning/requirements.txt`) and test (`learning/test_reinforce.py`).
 
 ## Limits
 
