@@ -1,0 +1,4 @@
+inspect-ai @ git+https://github.com/UKGovernmentBEIS/inspect_ai@858c0f19692147b891ed7db6d9fa7224d07e4fa8
+inspect-evals[cybench] @ git+https://github.com/UKGovernmentBEIS/inspect_evals@4a585c76ec67397e99b6331ef4aad1dd2060bb74
+openai==3.74.0
+pytest==9.2.0

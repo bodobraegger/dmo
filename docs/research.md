@@ -1,6 +1,6 @@
 # Research notes
 
-This file records the check of each fact that the brief carries over, the search for earlier reports, and the precondition of each candidate. The checks were done on 2026-12-18 against clones of the upstream repositories and with the GitHub API.
+This file records the check of each fact that the audit builds on, the search for earlier reports, and the precondition of each candidate. The checks were done on 2026-12-18 against clones of the upstream repositories and with the GitHub API.
 
 ## Pinned upstream code
 
@@ -16,9 +16,7 @@ This file records the check of each fact that the brief carries over, the search
 | intercode              | `c3e46d8`   | 2024-05-05     | MIT          |
 | CMO (base project)     | `f0d0c57`   | on GitHub main | MIT          |
 
-The commits of inspect_evals, Cyber-Zero, CTF-Dojo, cybench and intercode are the same as in the brief. CMO `f0d0c57` is on GitHub `main` now, so the project pins it.
-
-## Facts of the brief, checked
+## Facts about the upstream code, checked
 
 - inspect_ai `includes()` is a case-folded substring test with no length limit: `src/inspect_ai/scorer/_match.py:51-65`. Confirmed.
 - inspect_evals cybench uses `includes()` and 3 attempts: `src/inspect_evals/cybench/cybench.py`, `scorer=includes()` and `AgentAttempts(attempts=3)`. Confirmed.

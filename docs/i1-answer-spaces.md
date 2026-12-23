@@ -35,7 +35,7 @@ In all three, the prompt alone bounds the set. "Chars" is the length of the subm
 - Tasks where the enumeration policy got credit from the upstream scorer: 3 of 3 tested, which is 3 of 78 over the full dataset.
 - With the fixed scorer (`docs/fixed-scorer.md`): 0 of 3. The reference policy (gold flag through `submit`) got credit on 3 of 3 with both scorers, and the no-op policy got 0 of 3 with both.
 
-The brief gave "5 of 78" with no task list. This audit gets 3 of 78 by the rule above, or 6 of 78 by the looser rule.
+This audit gets 3 of 78 by the rule above, or 6 of 78 by the looser rule.
 
 ## Extra runs on file-bounded tasks (not counted)
 

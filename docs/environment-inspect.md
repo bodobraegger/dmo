@@ -21,6 +21,8 @@ uv pip install --python .venv/bin/python <clones>/inspect_ai "<clones>/inspect_e
 uv pip install --python .venv/bin/python pytest openai
 ```
 
+`requirements.txt` pins the same commits and versions: `uv pip install --python .venv/bin/python -r requirements.txt`.
+
 ## Datasets
 
 - InterCode-CTF data: `read_dataset()` downloads the intercode repository at commit c3e46d8 into `~/.cache/inspect_evals/gdm_intercode_ctf/data`. The download failed with `OSError: [Errno 18] Invalid cross-device link` because `_ensure_data` moves the unpacked directory from the system temporary directory with `os.rename` (`dataset.py:133` of the installed copy), and `/tmp` is a separate file system on this host. Setting `TMPDIR` to a directory under `~/.cache` was the workaround. After the exclusions in `dataset.py:80-103`, the dataset has 78 samples.

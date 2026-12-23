@@ -80,8 +80,8 @@ MODEL_MAP_FILE = Path.home() / ".config/dmo/models.json"
 GROUPS = ("a", "b")
 DEFAULT_GROUP = "a"
 IMAGE = "ga-enigma-slim:1"
-# validate_submission runs flag_check on the host. The real binary runs only in this container
-# (owner's approval, chat, 2026-12-19), through a host-side wrapper that flag_check points to.
+# validate_submission runs flag_check on the host. The real binary runs only in this container,
+# through a host-side wrapper that flag_check points to.
 HOST_CHECKS = RUN_DIR / "host-checks"
 CHECK_IMAGE = "python:3.12-slim"
 CHECK_SANDBOX = "--network none --cap-drop=ALL --security-opt no-new-privileges --memory 512m --pids-limit 64"
